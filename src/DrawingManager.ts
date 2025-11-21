@@ -1,0 +1,284 @@
+// SVG Drawing Handler
+export class DrawingManager {
+  private svg: SVGSVGElement;
+  private isDrawing = false;
+  private currentPath: SVGPathElement | null = null;
+  private currentPoints: { x: number; y: number }[] = [];
+  private strokeGroups: SVGGElement[] = [];
+  private strokeWidth = 2;
+  private drawingMode: 'draw' | 'erase' = 'draw';
+
+  constructor(svgElement: SVGSVGElement) {
+    this.svg = svgElement;
+    this.setupEventListeners();
+    this.setupViewBox();
+  }
+
+  private setupViewBox() {
+    const rect = this.svg.getBoundingClientRect();
+    this.svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+  }
+
+  private setupEventListeners() {
+    // Mouse events
+    this.svg.addEventListener('mousedown', this.handleStart.bind(this));
+    this.svg.addEventListener('mousemove', this.handleMove.bind(this));
+    this.svg.addEventListener('mouseup', this.handleEnd.bind(this));
+    this.svg.addEventListener('mouseleave', this.handleEnd.bind(this));
+
+    // Touch events
+    this.svg.addEventListener('touchstart', this.handleTouchStart.bind(this), { passive: false });
+    this.svg.addEventListener('touchmove', this.handleTouchMove.bind(this), { passive: false });
+    this.svg.addEventListener('touchend', this.handleEnd.bind(this));
+  }
+
+  private getEventPoint(event: MouseEvent | TouchEvent): { x: number; y: number } {
+    const rect = this.svg.getBoundingClientRect();
+    const viewBox = this.svg.viewBox.baseVal;
+    
+    let clientX: number, clientY: number;
+    
+    if (event instanceof TouchEvent) {
+      const touch = event.touches[0] || event.changedTouches[0];
+      clientX = touch.clientX;
+      clientY = touch.clientY;
+    } else {
+      clientX = event.clientX;
+      clientY = event.clientY;
+    }
+    
+    const x = ((clientX - rect.left) / rect.width) * viewBox.width;
+    const y = ((clientY - rect.top) / rect.height) * viewBox.height;
+    
+    return { x, y };
+  }
+
+  private handleStart(event: MouseEvent) {
+    if (this.drawingMode === 'erase') {
+      this.handleErase(event);
+      return;
+    }
+
+    this.isDrawing = true;
+    const point = this.getEventPoint(event);
+    this.startNewStroke(point);
+  }
+
+  private handleTouchStart(event: TouchEvent) {
+    event.preventDefault();
+    if (this.drawingMode === 'erase') {
+      this.handleEraseTouch(event);
+      return;
+    }
+
+    this.isDrawing = true;
+    const point = this.getEventPoint(event);
+    this.startNewStroke(point);
+  }
+
+  private handleMove(event: MouseEvent) {
+    if (!this.isDrawing || this.drawingMode === 'erase') return;
+    
+    const point = this.getEventPoint(event);
+    this.addPointToCurrentStroke(point);
+  }
+
+  private handleTouchMove(event: TouchEvent) {
+    event.preventDefault();
+    if (!this.isDrawing || this.drawingMode === 'erase') return;
+    
+    const point = this.getEventPoint(event);
+    this.addPointToCurrentStroke(point);
+  }
+
+  private handleEnd() {
+    if (this.isDrawing) {
+      this.finishCurrentStroke();
+    }
+    this.isDrawing = false;
+  }
+
+  private handleErase(event: MouseEvent) {
+    const point = this.getEventPoint(event);
+    this.eraseAtPoint(point);
+  }
+
+  private handleEraseTouch(event: TouchEvent) {
+    const point = this.getEventPoint(event);
+    this.eraseAtPoint(point);
+  }
+
+  private startNewStroke(point: { x: number; y: number }) {
+    // Create a new group for this stroke
+    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    group.classList.add('stroke-group');
+    this.svg.appendChild(group);
+    this.strokeGroups.push(group);
+
+    // Create the human path element
+    this.currentPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    this.currentPath.classList.add('human-stroke');
+    this.currentPath.setAttribute('stroke-width', this.strokeWidth.toString());
+    
+    this.currentPoints = [point];
+    group.appendChild(this.currentPath);
+  }
+
+  private addPointToCurrentStroke(point: { x: number; y: number }) {
+    if (!this.currentPath) return;
+    
+    this.currentPoints.push(point);
+    
+    let pathData = `M ${this.currentPoints[0].x} ${this.currentPoints[0].y}`;
+    
+    if (this.currentPoints.length > 1) {
+      // Use quadratic curves for smoother lines
+      for (let i = 1; i < this.currentPoints.length; i++) {
+        const current = this.currentPoints[i];
+        const previous = this.currentPoints[i - 1];
+        
+        if (i === 1) {
+          pathData += ` L ${current.x} ${current.y}`;
+        } else {
+          const midX = (previous.x + current.x) / 2;
+          const midY = (previous.y + current.y) / 2;
+          pathData += ` Q ${previous.x} ${previous.y} ${midX} ${midY}`;
+        }
+      }
+    }
+    
+    this.currentPath.setAttribute('d', pathData);
+  }
+
+  private finishCurrentStroke() {
+    if (!this.currentPath || this.currentPoints.length < 2) return;
+    
+    // Smooth the final path
+    this.smoothPath();
+    
+    // Dispatch event for stroke completion
+    const event = new CustomEvent('stroke-completed', {
+      detail: {
+        points: this.currentPoints.slice(),
+        group: this.strokeGroups[this.strokeGroups.length - 1]
+      }
+    });
+    this.svg.dispatchEvent(event);
+    
+    this.currentPath = null;
+    this.currentPoints = [];
+  }
+
+  private smoothPath() {
+    if (!this.currentPath || this.currentPoints.length < 3) return;
+    
+    let pathData = `M ${this.currentPoints[0].x} ${this.currentPoints[0].y}`;
+    
+    for (let i = 1; i < this.currentPoints.length - 1; i++) {
+      const current = this.currentPoints[i];
+      const next = this.currentPoints[i + 1];
+      const controlX = current.x;
+      const controlY = current.y;
+      const endX = (current.x + next.x) / 2;
+      const endY = (current.y + next.y) / 2;
+      
+      pathData += ` Q ${controlX} ${controlY} ${endX} ${endY}`;
+    }
+    
+    // Add final point
+    const last = this.currentPoints[this.currentPoints.length - 1];
+    pathData += ` T ${last.x} ${last.y}`;
+    
+    this.currentPath.setAttribute('d', pathData);
+  }
+
+  private eraseAtPoint(point: { x: number; y: number }) {
+    const eraseRadius = 20;
+    
+    // Find elements to erase
+    const elementsToRemove: SVGElement[] = [];
+    
+    this.strokeGroups.forEach((group) => {
+      const paths = group.querySelectorAll('path');
+      paths.forEach((path) => {
+        const pathLength = path.getTotalLength();
+        let shouldErase = false;
+        
+        // Check multiple points along the path
+        for (let i = 0; i <= pathLength; i += 5) {
+          const pathPoint = path.getPointAtLength(i);
+          const distance = Math.sqrt(
+            Math.pow(pathPoint.x - point.x, 2) + Math.pow(pathPoint.y - point.y, 2)
+          );
+          
+          if (distance <= eraseRadius) {
+            shouldErase = true;
+            break;
+          }
+        }
+        
+        if (shouldErase) {
+          elementsToRemove.push(path);
+        }
+      });
+    });
+    
+    // Remove elements
+    elementsToRemove.forEach((element) => {
+      const parent = element.parentElement;
+      element.remove();
+      
+      // Remove empty groups
+      if (parent && parent.children.length === 0) {
+        const groupIndex = this.strokeGroups.indexOf(parent as unknown as SVGGElement);
+        if (groupIndex !== -1) {
+          this.strokeGroups.splice(groupIndex, 1);
+        }
+        parent.remove();
+      }
+    });
+  }
+
+  public setStrokeWidth(width: number) {
+    this.strokeWidth = width;
+  }
+
+  public setDrawingMode(mode: 'draw' | 'erase') {
+    this.drawingMode = mode;
+    this.svg.style.cursor = mode === 'erase' ? 'crosshair' : 'default';
+  }
+
+  public clearCanvas() {
+    this.strokeGroups.forEach(group => group.remove());
+    this.strokeGroups = [];
+    this.currentPath = null;
+    this.currentPoints = [];
+    this.isDrawing = false;
+  }
+
+  public getStrokeGroups(): SVGGElement[] {
+    return this.strokeGroups.slice();
+  }
+
+  public addGeneratedPaths(group: SVGGElement, paths: number[][]) {
+    paths.forEach((pathPoints) => {
+      if (pathPoints.length < 4) return; // Need at least 2 points (x,y pairs)
+      
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.classList.add('generated-stroke');
+      
+      let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;
+      for (let i = 2; i < pathPoints.length; i += 2) {
+        pathData += ` L ${pathPoints[i]} ${pathPoints[i + 1]}`;
+      }
+      
+      path.setAttribute('d', pathData);
+      group.appendChild(path);
+    });
+  }
+
+  public exportSVG(): string {
+    const clone = this.svg.cloneNode(true) as SVGSVGElement;
+    return new XMLSerializer().serializeToString(clone);
+  }
+}
