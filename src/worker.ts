@@ -114,11 +114,13 @@ function generateFlowPathsJS(
   const numPoints = pathPoints.length / 2;
   if (numPoints < 2) return result;
 
-  // Build array of direction + perpendicular for each point (smoothed)
+  // Build array of direction + perpendicular for each point with aggressive smoothing
   const dirs: {dx: number; dy: number; px: number; py: number}[] = [];
   for (let i = 0; i < numPoints; i++) {
-    const ixPrev = Math.max(0, i - 1) * 2;
-    const ixNext = Math.min(numPoints - 1, i + 1) * 2;
+    // Use wider window for smoother direction calculation
+    const windowSize = Math.min(5, Math.floor(numPoints / 10));
+    const ixPrev = Math.max(0, i - windowSize) * 2;
+    const ixNext = Math.min(numPoints - 1, i + windowSize) * 2;
     const xPrev = pathPoints[ixPrev];
     const yPrev = pathPoints[ixPrev + 1];
     const xNext = pathPoints[ixNext];
@@ -133,32 +135,58 @@ function generateFlowPathsJS(
     dirs.push({dx, dy, px, py});
   }
 
-  // Determine how many offset paths per side.
-  // We treat numPaths as total desired; half each side.
-  const pathsPerSide = Math.max(1, Math.floor(numPaths / 2));
-  const baseSpacing = cellSize * 0.05 * flowProximity; // very close base
-
-  // For each side (-1, +1)
-  for (const side of [-1, 1]) {
-    for (let s = 1; s <= pathsPerSide; s++) {
-      // distance grows linearly with s; allow mild nonlinear spread
-      const dist = baseSpacing * s * (1 + 0.15 * s);
-      for (let i = 0; i < numPoints; i++) {
-        const ix = i * 2;
-        const x = pathPoints[ix];
-        const y = pathPoints[ix + 1];
-        const {px, py} = dirs[i];
-        // small jitter scaled by dist so closer lines jitter less
-        const jitter = dist * 0.15 * (rng.random() - 0.5);
-        const ox = x + (px * dist + jitter * px) * side;
-        const oy = y + (py * dist + jitter * py) * side;
-        result.push(ox, oy);
-      }
-      // separator
-      result.push(-1, -1);
+  // Apply smoothing filter to directions for even smoother perpendiculars
+  const smoothedDirs: {dx: number; dy: number; px: number; py: number}[] = [];
+  for (let i = 0; i < numPoints; i++) {
+    let sumDx = 0, sumDy = 0;
+    let count = 0;
+    const smoothWindow = 3;
+    for (let j = Math.max(0, i - smoothWindow); j <= Math.min(numPoints - 1, i + smoothWindow); j++) {
+      sumDx += dirs[j].dx;
+      sumDy += dirs[j].dy;
+      count++;
     }
+    const avgDx = sumDx / count;
+    const avgDy = sumDy / count;
+    const len = Math.sqrt(avgDx*avgDx + avgDy*avgDy) || 1;
+    const dx = avgDx / len;
+    const dy = avgDy / len;
+    smoothedDirs.push({dx, dy, px: -dy, py: dx});
   }
 
+  // Generate numPaths total lines as complete offset paths (excluding the original drawn path)
+  // So numPaths=2 means 2 additional paths, numPaths=10 means 10 additional paths, etc.
+  // flowProximity controls the total width of the flow field
+  const baseSpacing = cellSize * 0.3 * Math.pow(flowProximity, 1.5);
+  
+  // Calculate total width based on flowProximity - distribute paths across this width
+  const totalWidth = baseSpacing * numPaths;
+  const spacingPerPath = totalWidth / numPaths;
+  
+  console.log('generateFlowPathsJS: creating', numPaths, 'additional offset lines with flowProximity', flowProximity, 'totalWidth', totalWidth, 'spacingPerPath', spacingPerPath);
+  
+  for (let p = 0; p < numPaths; p++) {
+    // Alternate sides and calculate distance based on position in distribution
+    const side = (p % 2 === 0) ? 1 : -1;
+    const offsetLevel = Math.floor(p / 2) + 1;
+    const dist = spacingPerPath * offsetLevel;
+    
+    // Create one complete offset line following the entire path
+    for (let i = 0; i < numPoints; i++) {
+      const ix = i * 2;
+      const x = pathPoints[ix];
+      const y = pathPoints[ix + 1];
+      const {px, py} = smoothedDirs[i];
+      const jitter = dist * 0.15 * (rng.random() - 0.5);
+      const ox = x + (px * dist + jitter * px) * side;
+      const oy = y + (py * dist + jitter * py) * side;
+      result.push(ox, oy);
+    }
+    // separator
+    result.push(-1, -1);
+  }
+
+  console.log('generateFlowPathsJS: generated', numPaths, 'paths, total result length:', result.length);
   return result;
 }
 

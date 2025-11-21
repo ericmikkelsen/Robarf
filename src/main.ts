@@ -14,7 +14,7 @@ class RobarfApp {
   private pendingGenerationFrame: number | null = null;
   private flowFieldSettings = {
     gridSize: 20,
-    numPaths: 50,
+    numPaths: 10,
     pathLength: 100,
     flowStrength: 3,
     flowProximity: 2
@@ -198,8 +198,11 @@ class RobarfApp {
 
       // Add paths to the most recent stroke group
       const strokeGroups = this.drawingManager.getStrokeGroups();
+      console.log('Received', paths.length, 'paths from worker, adding to stroke group');
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
+        // Clear previous generated paths during live generation to avoid accumulation
+        this.drawingManager.clearGeneratedPathsFromGroup(lastGroup);
         this.drawingManager.addGeneratedPaths(lastGroup, paths);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {

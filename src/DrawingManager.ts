@@ -367,6 +367,12 @@ export class DrawingManager {
     return this.strokeGroups.slice();
   }
 
+  public clearGeneratedPathsFromGroup(group: SVGGElement) {
+    // Remove all generated-stroke paths, but keep the human-stroke
+    const generatedPaths = group.querySelectorAll('.generated-stroke');
+    generatedPaths.forEach(path => path.remove());
+  }
+
   public addGeneratedPaths(group: SVGGElement, paths: number[][]) {
     paths.forEach((pathPoints) => {
       if (pathPoints.length < 4) return; // Need at least 2 points (x,y pairs)
@@ -381,31 +387,54 @@ export class DrawingManager {
       const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
       path.setAttribute('stroke-width', randomizedWidth.toString());
       path.setAttribute('vector-effect', 'non-scaling-stroke');
+      path.setAttribute('fill', 'none');
       
-      // Create smooth curved path using quadratic curves
+      // Create ultra-smooth path using cubic Bézier curves
       let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;
       
-      if (pathPoints.length >= 6) {
-        // Use quadratic curves for smoother flow lines
+      if (pathPoints.length >= 8) {
+        // Use cubic Bézier curves for maximum smoothness
         for (let i = 2; i < pathPoints.length - 2; i += 2) {
-          const currentX = pathPoints[i];
-          const currentY = pathPoints[i + 1];
+          const prevX = pathPoints[i - 2];
+          const prevY = pathPoints[i - 1];
+          const x = pathPoints[i];
+          const y = pathPoints[i + 1];
           const nextX = pathPoints[i + 2];
           const nextY = pathPoints[i + 3];
           
-          // Control point is the current point, end point is midway to next
-          const endX = (currentX + nextX) / 2;
-          const endY = (currentY + nextY) / 2;
+          // Calculate control points for smooth curve
+          const cp1x = prevX + (x - prevX) * 0.8;
+          const cp1y = prevY + (y - prevY) * 0.8;
+          const cp2x = x + (nextX - x) * 0.2;
+          const cp2y = y + (nextY - y) * 0.2;
           
-          pathData += ` Q ${currentX} ${currentY} ${endX} ${endY}`;
+          pathData += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${x} ${y}`;
         }
         
-        // Add final point
+        // Final segment
+        const lastX = pathPoints[pathPoints.length - 2];
+        const lastY = pathPoints[pathPoints.length - 1];
+        const prevLastX = pathPoints[pathPoints.length - 4];
+        const prevLastY = pathPoints[pathPoints.length - 3];
+        const cp1x = prevLastX + (lastX - prevLastX) * 0.8;
+        const cp1y = prevLastY + (lastY - prevLastY) * 0.8;
+        pathData += ` C ${cp1x} ${cp1y}, ${lastX} ${lastY}, ${lastX} ${lastY}`;
+      } else if (pathPoints.length >= 6) {
+        // Fallback to quadratic for shorter paths
+        for (let i = 2; i < pathPoints.length - 2; i += 2) {
+          const x = pathPoints[i];
+          const y = pathPoints[i + 1];
+          const nextX = pathPoints[i + 2];
+          const nextY = pathPoints[i + 3];
+          const endX = (x + nextX) / 2;
+          const endY = (y + nextY) / 2;
+          pathData += ` Q ${x} ${y} ${endX} ${endY}`;
+        }
         const lastX = pathPoints[pathPoints.length - 2];
         const lastY = pathPoints[pathPoints.length - 1];
         pathData += ` T ${lastX} ${lastY}`;
       } else {
-        // Fallback to simple lines for short paths
+        // Simple line for very short paths
         for (let i = 2; i < pathPoints.length; i += 2) {
           pathData += ` L ${pathPoints[i]} ${pathPoints[i + 1]}`;
         }

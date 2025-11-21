@@ -165,8 +165,8 @@ class DrawingControls extends HTMLElement {
         </div>
         <div class="form-field">
           <label for="num-paths">Flow Paths</label>
-          <input type="range" id="num-paths" class="range-input" min="10" max="200" value="50">
-          <div class="range-value" id="num-paths-value">50 paths</div>
+          <input type="range" id="num-paths" class="range-input" min="2" max="100" value="10">
+          <div class="range-value" id="num-paths-value">10 paths</div>
         </div>
         <div class="form-field">
           <label for="flow-strength">Flow Distance</label>
@@ -234,6 +234,7 @@ class DrawingControls extends HTMLElement {
 
     numPaths?.addEventListener('input', () => {
       if (numPathsValue) numPathsValue.textContent = `${numPaths.value} paths`;
+      this.dispatchFlowFieldSettingsUpdate();
     });
 
     pathLength?.addEventListener('input', () => {
@@ -246,6 +247,7 @@ class DrawingControls extends HTMLElement {
 
     flowProximity?.addEventListener('input', () => {
       if (flowProximityValue) flowProximityValue.textContent = `${flowProximity.value}x`;
+      this.dispatchFlowFieldSettingsUpdate();
     });
 
     colorRandomness?.addEventListener('input', () => {
@@ -318,6 +320,24 @@ class DrawingControls extends HTMLElement {
     exportBtn?.addEventListener('click', () => {
       this.dispatchEvent(new CustomEvent('export-svg'));
     });
+  }
+
+  private dispatchFlowFieldSettingsUpdate() {
+    const gridSizeInput = this.shadowRoot?.getElementById('grid-size') as HTMLInputElement;
+    const numPathsInput = this.shadowRoot?.getElementById('num-paths') as HTMLInputElement;
+    const pathLengthInput = this.shadowRoot?.getElementById('path-length') as HTMLInputElement;
+    const flowStrengthInput = this.shadowRoot?.getElementById('flow-strength') as HTMLInputElement;
+    const flowProximityInput = this.shadowRoot?.getElementById('flow-proximity') as HTMLInputElement;
+
+    this.dispatchEvent(new CustomEvent('generate-flow-field', {
+      detail: {
+        gridSize: parseInt(gridSizeInput?.value || '20'),
+        numPaths: parseInt(numPathsInput?.value || '10'),
+        pathLength: parseInt(pathLengthInput?.value || '100'),
+        flowStrength: parseInt(flowStrengthInput?.value || '3'),
+        flowProximity: parseFloat(flowProximityInput?.value || '2')
+      }
+    }));
   }
 
   updateStatus(message: string) {
