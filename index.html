@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robarf - Generative SVG Art Tool</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: #f5f5f5;
+      overflow-x: hidden;
+    }
+    
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    
+    header {
+      background: white;
+      padding: 1rem;
+      border-bottom: 1px solid #e0e0e0;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .header-content {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    
+    .logo {
+      font-size: 1.5rem;
+      font-weight: bold;
+      color: #333;
+    }
+    
+    .main-content {
+      display: flex;
+      flex: 1;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    
+    .canvas-container {
+      flex: 1;
+      background: white;
+      margin: 1rem;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      overflow: hidden;
+      position: relative;
+    }
+    
+    .drawing-area {
+      width: 100%;
+      height: 70vh;
+      min-height: 400px;
+      display: block;
+    }
+    
+    .controls-panel {
+      width: 300px;
+      background: white;
+      margin: 1rem 1rem 1rem 0;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      overflow-y: auto;
+      max-height: 80vh;
+    }
+    
+    .controls-header {
+      padding: 1rem;
+      border-bottom: 1px solid #e0e0e0;
+      font-weight: bold;
+      color: #333;
+    }
+    
+    .controls-content {
+      padding: 1rem;
+    }
+    
+    /* Mobile responsive */
+    @media (max-width: 768px) {
+      .main-content {
+        flex-direction: column;
+      }
+      
+      .controls-panel {
+        width: auto;
+        margin: 0 1rem 1rem 1rem;
+        max-height: none;
+        order: -1;
+      }
+      
+      .canvas-container {
+        margin: 0 1rem 1rem 1rem;
+      }
+      
+      .drawing-area {
+        height: 50vh;
+        min-height: 300px;
+      }
+    }
+    
+    @media (max-width: 480px) {
+      .header-content {
+        padding: 0 0.5rem;
+      }
+      
+      .logo {
+        font-size: 1.25rem;
+      }
+      
+      .canvas-container,
+      .controls-panel {
+        margin: 0 0.5rem 0.5rem 0.5rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header>
+      <div class="header-content">
+        <div class="logo">Robarf</div>
+        <div>Generative SVG Art Tool</div>
+      </div>
+    </header>
+    
+    <div class="main-content">
+      <div class="canvas-container">
+        <svg class="drawing-area" id="canvas">
+          <defs>
+            <style>
+              .human-stroke { stroke: #333; stroke-width: 2; fill: none; }
+              .generated-stroke { stroke: #666; stroke-width: 1; fill: none; opacity: 0.7; }
+              .flow-field-line { stroke: #999; stroke-width: 0.5; fill: none; opacity: 0.5; }
+            </style>
+          </defs>
+        </svg>
+      </div>
+      
+      <div class="controls-panel">
+        <div class="controls-header">Tools & Controls</div>
+        <div class="controls-content">
+          <drawing-controls></drawing-controls>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
