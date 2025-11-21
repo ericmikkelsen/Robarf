@@ -1,24 +1,14 @@
 // Flow field computation functions
-export class Vector2 {
-  constructor(public x: f64 = 0, public y: f64 = 0) {}
-  
-  static add(a: Vector2, b: Vector2): Vector2 {
-    return new Vector2(a.x + b.x, a.y + b.y);
-  }
-  
-  static multiply(v: Vector2, scalar: f64): Vector2 {
-    return new Vector2(v.x * scalar, v.y * scalar);
-  }
-  
-  static normalize(v: Vector2): Vector2 {
-    const length = Math.sqrt(v.x * v.x + v.y * v.y);
-    if (length === 0) return new Vector2(0, 0);
-    return new Vector2(v.x / length, v.y / length);
-  }
-  
-  length(): f64 {
-    return Math.sqrt(this.x * this.x + this.y * this.y);
-  }
+
+// Vector utility functions (not exported as class since WASM doesn't support class exports)
+function vectorLength(x: f64, y: f64): f64 {
+  return Math.sqrt(x * x + y * y);
+}
+
+function vectorNormalize(x: f64, y: f64): Float64Array {
+  const length = vectorLength(x, y);
+  if (length === 0) return new Float64Array([0, 0]);
+  return new Float64Array([x / length, y / length]);
 }
 
 // Generate flow field based on input path
@@ -35,7 +25,8 @@ export function generateFlowField(
       const worldX = x * cellSize + cellSize / 2;
       const worldY = y * cellSize + cellSize / 2;
       
-      let totalInfluence = new Vector2(0, 0);
+      let totalInfluenceX: f64 = 0;
+      let totalInfluenceY: f64 = 0;
       let totalWeight: f64 = 0;
       
       // Calculate influence from path segments
@@ -50,7 +41,7 @@ export function generateFlowField(
         const segmentDy = pathY2 - pathY1;
         const segmentLength = Math.sqrt(segmentDx * segmentDx + segmentDy * segmentDy);
         
-        if (segmentLength === 0) continue;
+        if (segmentLength < 1) continue; // Skip very short segments
         
         // Normalize segment direction - this becomes our flow direction
         const flowDirX = segmentDx / segmentLength;
@@ -72,28 +63,36 @@ export function generateFlowField(
         const dy = worldY - closestY;
         const distance = Math.sqrt(dx * dx + dy * dy);
         
-        if (distance < cellSize * 4) { // Influence radius
-          // Weight decreases with distance from the path
-          const weight = Math.exp(-distance / (cellSize * 2)); // Smooth exponential falloff
+        // Larger influence radius for better coverage
+        const influenceRadius = cellSize * 6;
+        
+        if (distance < influenceRadius) {
+          // Smoother weight falloff
+          const normalizedDistance = distance / influenceRadius;
+          const weight = Math.pow(1 - normalizedDistance, 2); // Quadratic falloff
           totalWeight += weight;
           
           // Flow direction is parallel to the path segment
-          const flowVec = new Vector2(flowDirX, flowDirY);
-          totalInfluence = Vector2.add(
-            totalInfluence, 
-            Vector2.multiply(flowVec, weight)
-          );
+          totalInfluenceX += flowDirX * weight;
+          totalInfluenceY += flowDirY * weight;
         }
       }
       
       if (totalWeight > 0) {
-        totalInfluence = Vector2.multiply(totalInfluence, 1.0 / totalWeight);
-        totalInfluence = Vector2.normalize(totalInfluence);
+        totalInfluenceX /= totalWeight;
+        totalInfluenceY /= totalWeight;
+        
+        // Normalize final direction
+        const length = Math.sqrt(totalInfluenceX * totalInfluenceX + totalInfluenceY * totalInfluenceY);
+        if (length > 0) {
+          totalInfluenceX /= length;
+          totalInfluenceY /= length;
+        }
       }
       
       const index = (y * gridWidth + x) * 2;
-      result[index] = totalInfluence.x;
-      result[index + 1] = totalInfluence.y;
+      result[index] = totalInfluenceX;
+      result[index + 1] = totalInfluenceY;
     }
   }
   
@@ -109,44 +108,65 @@ export function generateFlowPaths(
   numPaths: i32,
   pathLength: i32
 ): Float64Array {
-  const paths: Float64Array = new Float64Array(numPaths * pathLength * 2);
+  // Basic validation - less strict
+  if (gridWidth <= 0 || gridHeight <= 0 || cellSize <= 0 || numPaths <= 0 || pathLength <= 0) {
+    return new Float64Array(0);
+  }
+  
+  const expectedFieldSize = gridWidth * gridHeight * 2;
+  if (flowField.length < expectedFieldSize) {
+    return new Float64Array(0);
+  }
+  
+  // Simpler approach: use fixed-size paths for now to debug
+  const totalResultSize = numPaths * pathLength * 2;
+  const result = new Float64Array(totalResultSize);
+  let resultIndex = 0;
   
   for (let pathIndex = 0; pathIndex < numPaths; pathIndex++) {
-    // Start particles near areas with flow (not completely random)
-    let x: f64, y: f64;
-    let attempts: i32 = 0;
-    do {
-      x = Math.random() * (gridWidth * cellSize);
-      y = Math.random() * (gridHeight * cellSize);
+    // Start particles randomly but prefer areas with flow
+    let x: f64 = Math.random() * (gridWidth * cellSize);
+    let y: f64 = Math.random() * (gridHeight * cellSize);
+    
+    // Try to find a better starting position
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const testX = Math.random() * (gridWidth * cellSize);
+      const testY = Math.random() * (gridHeight * cellSize);
       
-      // Check if this position has meaningful flow
-      const gridX = Math.floor(x / cellSize) as i32;
-      const gridY = Math.floor(y / cellSize) as i32;
+      const gridX = Math.floor(testX / cellSize) as i32;
+      const gridY = Math.floor(testY / cellSize) as i32;
       
       if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
         const fieldIndex = (gridY * gridWidth + gridX) * 2;
-        const flowX = flowField[fieldIndex];
-        const flowY = flowField[fieldIndex + 1];
-        const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
         
-        // Accept this position if it has decent flow or we've tried too many times
-        if (flowMagnitude > 0.1 || attempts > 50) {
-          break;
+        if (fieldIndex + 1 < flowField.length) {
+          const flowX = flowField[fieldIndex];
+          const flowY = flowField[fieldIndex + 1];
+          const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
+          
+          if (flowMagnitude > 0.02) {
+            x = testX;
+            y = testY;
+            break;
+          }
         }
       }
-      attempts++;
-    } while (attempts < 100);
+    }
     
     // Add some velocity for smoother movement
     let velocityX: f64 = 0;
     let velocityY: f64 = 0;
-    const damping: f64 = 0.95;
-    const maxSpeed: f64 = cellSize * 0.8;
+    const damping: f64 = 0.85; // Less damping for more responsive flow following
+    const maxSpeed: f64 = cellSize * 1.2; // Slightly larger steps
     
     for (let step = 0; step < pathLength; step++) {
-      const resultIndex = (pathIndex * pathLength + step) * 2;
-      paths[resultIndex] = x;
-      paths[resultIndex + 1] = y;
+      // Store current position
+      if (resultIndex + 1 < result.length) {
+        result[resultIndex++] = x;
+        result[resultIndex++] = y;
+      } else {
+        break; // Prevent overflow
+      }
       
       // Sample flow field at current position
       const gridX = Math.floor(x / cellSize) as i32;
@@ -154,28 +174,34 @@ export function generateFlowPaths(
       
       if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
         const fieldIndex = (gridY * gridWidth + gridX) * 2;
-        const flowX = flowField[fieldIndex];
-        const flowY = flowField[fieldIndex + 1];
         
-        // Only continue if there's meaningful flow
-        const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
-        if (flowMagnitude < 0.01) {
-          break; // Stop if we're in an area with no flow
-        }
-        
-        // Apply flow direction with momentum
-        velocityX = velocityX * damping + flowX * (1 - damping);
-        velocityY = velocityY * damping + flowY * (1 - damping);
-        
-        // Normalize velocity and apply max speed
-        const speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
-        if (speed > 0) {
-          const normalizedVelX = velocityX / speed;
-          const normalizedVelY = velocityY / speed;
-          const stepSize = Math.min(speed, maxSpeed);
+        // Bounds check for flow field access
+        if (fieldIndex + 1 < flowField.length) {
+          const flowX = flowField[fieldIndex];
+          const flowY = flowField[fieldIndex + 1];
           
-          x += normalizedVelX * stepSize;
-          y += normalizedVelY * stepSize;
+          // Much more lenient flow check - only stop if there's absolutely no flow
+          const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
+          if (flowMagnitude < 0.001) {
+            break; // Stop if we're in an area with no flow
+          }
+          
+          // Apply flow direction with momentum
+          velocityX = velocityX * damping + flowX * (1 - damping);
+          velocityY = velocityY * damping + flowY * (1 - damping);
+          
+          // Normalize velocity and apply max speed
+          const speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
+          if (speed > 0) {
+            const normalizedVelX = velocityX / speed;
+            const normalizedVelY = velocityY / speed;
+            const stepSize = Math.min(speed, maxSpeed);
+            
+            x += normalizedVelX * stepSize;
+            y += normalizedVelY * stepSize;
+          }
+        } else {
+          break; // Flow field index out of bounds
         }
       } else {
         break; // Out of bounds
@@ -188,5 +214,5 @@ export function generateFlowPaths(
     }
   }
   
-  return paths;
+  return result;
 }
