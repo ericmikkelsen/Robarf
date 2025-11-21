@@ -128,7 +128,7 @@ class DrawingControls extends HTMLElement {
         </div>
         <div class="form-field">
           <label for="stroke-width">Stroke Width</label>
-          <input type="range" id="stroke-width" class="range-input" min="1" max="10" value="2">
+          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="2">
           <div class="range-value" id="stroke-width-value">2px</div>
         </div>
         <div class="form-field">
