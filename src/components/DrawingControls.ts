@@ -160,6 +160,11 @@ class DrawingControls extends HTMLElement {
           <input type="range" id="path-length" class="range-input" min="20" max="300" value="100">
           <div class="range-value" id="path-length-value">100 steps</div>
         </div>
+        <div class="form-field">
+          <label for="flow-proximity">Flow Proximity</label>
+          <input type="range" id="flow-proximity" class="range-input" min="0.5" max="5" step="0.5" value="2">
+          <div class="range-value" id="flow-proximity-value">2x</div>
+        </div>
         <button id="generate-flow-field" type="button">Generate Flow</button>
       </div>
       
@@ -191,6 +196,8 @@ class DrawingControls extends HTMLElement {
     const pathLengthValue = this.shadowRoot.getElementById('path-length-value');
     const flowStrength = this.shadowRoot.getElementById('flow-strength') as HTMLInputElement;
     const flowStrengthValue = this.shadowRoot.getElementById('flow-strength-value');
+    const flowProximity = this.shadowRoot.getElementById('flow-proximity') as HTMLInputElement;
+    const flowProximityValue = this.shadowRoot.getElementById('flow-proximity-value');
 
     strokeWidth?.addEventListener('input', () => {
       if (strokeWidthValue) strokeWidthValue.textContent = `${strokeWidth.value}px`;
@@ -215,6 +222,10 @@ class DrawingControls extends HTMLElement {
       if (flowStrengthValue) flowStrengthValue.textContent = flowStrength.value;
     });
 
+    flowProximity?.addEventListener('input', () => {
+      if (flowProximityValue) flowProximityValue.textContent = `${flowProximity.value}x`;
+    });
+
     // Drawing mode change
     const drawingMode = this.shadowRoot.getElementById('drawing-mode') as HTMLSelectElement;
     drawingMode?.addEventListener('change', () => {
@@ -235,12 +246,14 @@ class DrawingControls extends HTMLElement {
     const generateBtn = this.shadowRoot.getElementById('generate-flow-field') as HTMLButtonElement;
     generateBtn?.addEventListener('click', () => {
       const flowStrengthInput = this.shadowRoot?.getElementById('flow-strength') as HTMLInputElement;
+      const flowProximityInput = this.shadowRoot?.getElementById('flow-proximity') as HTMLInputElement;
       this.dispatchEvent(new CustomEvent('generate-flow-field', {
         detail: {
           gridSize: parseInt(gridSize.value),
           numPaths: parseInt(numPaths.value),
           pathLength: parseInt(pathLength.value),
-          flowStrength: parseFloat(flowStrengthInput?.value || '0.8')
+          flowStrength: parseFloat(flowStrengthInput?.value || '0.8'),
+          flowProximity: parseFloat(flowProximityInput?.value || '2')
         }
       }));
     });

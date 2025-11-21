@@ -105,7 +105,8 @@ function generateFlowPathsJS(
   gridHeight: number, 
   cellSize: number, 
   numPaths: number, 
-  pathLength: number
+  pathLength: number,
+  flowProximity: number
 ): number[] {
   rng.setSeed(42); // Use consistent seed for reproducible results
   
@@ -114,7 +115,7 @@ function generateFlowPathsJS(
   const canvasHeight = gridHeight * cellSize;
   const lineLength = cellSize * 12; // Fixed line length
   const stepSize = cellSize * 0.6;
-  const offsetDistance = cellSize * 2; // Distance to offset from original path
+  const offsetDistance = cellSize * flowProximity; // Distance to offset from original path (controlled by proximity)
   
   // Generate multiple lines from points along the original path
   const numPointsOnPath = Math.floor(pathPoints.length / 2);
@@ -234,7 +235,7 @@ self.addEventListener('message', async (event) => {
         break;
         
       case 'generateFlowPaths':
-        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathLength, pathPoints: originalPath } = data;
+        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathLength, pathPoints: originalPath, flowProximity } = data;
         let paths: number[][];
         
         if (false && wasmModule && wasmModule.exports.generateFlowPaths) {
@@ -273,7 +274,7 @@ self.addEventListener('message', async (event) => {
         } else {
           // Use JavaScript fallback
           console.log('Using JS fallback for flow paths generation');
-          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, pathLength);
+          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, pathLength, flowProximity || 2);
           
           // Convert flat array (with -1,-1 separators) to array of paths
           paths = [];

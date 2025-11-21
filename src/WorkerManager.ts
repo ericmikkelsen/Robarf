@@ -73,7 +73,8 @@ export class WorkerManager {
     cellSize: number,
     numPaths: number,
     pathLength: number,
-    pathPoints: number[]
+    pathPoints: number[],
+    flowProximity: number = 2
   ): Promise<number[][]> {
     return this.sendMessage<number[]>('generateFlowPaths', {
       flowField,
@@ -82,7 +83,8 @@ export class WorkerManager {
       cellSize,
       numPaths,
       pathLength,
-      pathPoints
+      pathPoints,
+      flowProximity
     });
   }
 

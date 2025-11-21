@@ -76,7 +76,7 @@ class RobarfApp {
   }
 
   private async handleGenerateFlowField(event: CustomEvent) {
-    const { gridSize, numPaths, pathLength, flowStrength } = event.detail;
+    const { gridSize, numPaths, pathLength, flowStrength, flowProximity } = event.detail;
 
     if (!this.lastStrokeData) {
       this.updateStatus('Draw a path first, then generate parallel flow streams.');
@@ -116,7 +116,8 @@ class RobarfApp {
         cellSize,
         numPaths,
         pathLength,
-        pathPoints // Pass original path points
+        pathPoints, // Pass original path points
+        flowProximity // How close lines stay to path
       );
 
       // flowPaths is already an array of paths from the worker
