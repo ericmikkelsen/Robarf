@@ -409,47 +409,25 @@ export class DrawingManager {
       }
       
       // Always update path data
-      // Create ultra-smooth path using cubic Bézier curves
+      // Create smooth continuous path using quadratic curves
       let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;
       
-      if (pathPoints.length >= 8) {
-        // Use cubic Bézier curves for maximum smoothness
-        for (let i = 2; i < pathPoints.length - 2; i += 2) {
-          const prevX = pathPoints[i - 2];
-          const prevY = pathPoints[i - 1];
-          const x = pathPoints[i];
-          const y = pathPoints[i + 1];
-          const nextX = pathPoints[i + 2];
-          const nextY = pathPoints[i + 3];
-          
-          // Calculate control points for smooth curve
-          const cp1x = prevX + (x - prevX) * 0.8;
-          const cp1y = prevY + (y - prevY) * 0.8;
-          const cp2x = x + (nextX - x) * 0.2;
-          const cp2y = y + (nextY - y) * 0.2;
-          
-          pathData += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${x} ${y}`;
-        }
-        
-        // Final segment
-        const lastX = pathPoints[pathPoints.length - 2];
-        const lastY = pathPoints[pathPoints.length - 1];
-        const prevLastX = pathPoints[pathPoints.length - 4];
-        const prevLastY = pathPoints[pathPoints.length - 3];
-        const cp1x = prevLastX + (lastX - prevLastX) * 0.8;
-        const cp1y = prevLastY + (lastY - prevLastY) * 0.8;
-        pathData += ` C ${cp1x} ${cp1y}, ${lastX} ${lastY}, ${lastX} ${lastY}`;
-      } else if (pathPoints.length >= 6) {
-        // Fallback to quadratic for shorter paths
+      if (pathPoints.length >= 6) {
+        // Use smooth quadratic curves
         for (let i = 2; i < pathPoints.length - 2; i += 2) {
           const x = pathPoints[i];
           const y = pathPoints[i + 1];
           const nextX = pathPoints[i + 2];
           const nextY = pathPoints[i + 3];
+          
+          // Control point is current point, end at midpoint to next for smooth transition
           const endX = (x + nextX) / 2;
           const endY = (y + nextY) / 2;
-          pathData += ` Q ${x} ${y} ${endX} ${endY}`;
+          
+          pathData += ` Q ${x} ${y}, ${endX} ${endY}`;
         }
+        
+        // Final segment to last point
         const lastX = pathPoints[pathPoints.length - 2];
         const lastY = pathPoints[pathPoints.length - 1];
         pathData += ` T ${lastX} ${lastY}`;
