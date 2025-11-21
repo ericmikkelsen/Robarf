@@ -83,13 +83,18 @@ export class DrawingManager {
     
     let clientX: number, clientY: number;
     
-    if (event instanceof TouchEvent) {
-      const touch = event.touches[0] || event.changedTouches[0];
+    // Check for touches property instead of instanceof for better Safari compatibility
+    if ('touches' in event && event.touches.length > 0) {
+      const touch = event.touches[0];
+      clientX = touch.clientX;
+      clientY = touch.clientY;
+    } else if ('changedTouches' in event && event.changedTouches.length > 0) {
+      const touch = event.changedTouches[0];
       clientX = touch.clientX;
       clientY = touch.clientY;
     } else {
-      clientX = event.clientX;
-      clientY = event.clientY;
+      clientX = (event as MouseEvent).clientX;
+      clientY = (event as MouseEvent).clientY;
     }
     
     const x = ((clientX - rect.left) / rect.width) * viewBox.width;
