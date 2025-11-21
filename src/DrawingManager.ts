@@ -326,18 +326,52 @@ export class DrawingManager {
   }
 
   public addGeneratedPaths(group: SVGGElement, paths: number[][]) {
-    paths.forEach((pathPoints) => {
+    paths.forEach((pathPoints, index) => {
       if (pathPoints.length < 4) return; // Need at least 2 points (x,y pairs)
       
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.classList.add('generated-stroke');
       
+      // Create smooth curved path using quadratic curves
       let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;
-      for (let i = 2; i < pathPoints.length; i += 2) {
-        pathData += ` L ${pathPoints[i]} ${pathPoints[i + 1]}`;
+      
+      if (pathPoints.length >= 6) {
+        // Use quadratic curves for smoother flow lines
+        for (let i = 2; i < pathPoints.length - 2; i += 2) {
+          const currentX = pathPoints[i];
+          const currentY = pathPoints[i + 1];
+          const nextX = pathPoints[i + 2];
+          const nextY = pathPoints[i + 3];
+          
+          // Control point is the current point, end point is midway to next
+          const endX = (currentX + nextX) / 2;
+          const endY = (currentY + nextY) / 2;
+          
+          pathData += ` Q ${currentX} ${currentY} ${endX} ${endY}`;
+        }
+        
+        // Add final point
+        const lastX = pathPoints[pathPoints.length - 2];
+        const lastY = pathPoints[pathPoints.length - 1];
+        pathData += ` T ${lastX} ${lastY}`;
+      } else {
+        // Fallback to simple lines for short paths
+        for (let i = 2; i < pathPoints.length; i += 2) {
+          pathData += ` L ${pathPoints[i]} ${pathPoints[i + 1]}`;
+        }
       }
       
       path.setAttribute('d', pathData);
+      
+      // Add subtle variation in opacity and stroke width for more organic look
+      const opacity = 0.6 + Math.random() * 0.3;
+      const strokeWidth = 0.5 + Math.random() * 0.5;
+      path.style.opacity = opacity.toString();
+      path.style.strokeWidth = strokeWidth.toString();
+      
+      // Stagger the animation timing
+      path.style.animationDelay = `${index * 0.05}s`;
+      
       group.appendChild(path);
     });
   }

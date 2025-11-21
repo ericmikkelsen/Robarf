@@ -28,32 +28,59 @@ function generateFlowFieldJS(pathPoints: number[], gridWidth: number, gridHeight
       let totalInfluenceY = 0;
       let totalWeight = 0;
       
-      // Calculate influence from all path points
-      for (let i = 0; i < pathPoints.length; i += 2) {
-        const pathX = pathPoints[i];
-        const pathY = pathPoints[i + 1];
+      // Calculate influence from path segments (not just points)
+      for (let i = 0; i < pathPoints.length - 2; i += 2) {
+        const pathX1 = pathPoints[i];
+        const pathY1 = pathPoints[i + 1];
+        const pathX2 = pathPoints[i + 2];
+        const pathY2 = pathPoints[i + 3];
         
-        const dx = worldX - pathX;
-        const dy = worldY - pathY;
+        // Get direction vector of the path segment
+        const segmentDx = pathX2 - pathX1;
+        const segmentDy = pathY2 - pathY1;
+        const segmentLength = Math.sqrt(segmentDx * segmentDx + segmentDy * segmentDy);
+        
+        if (segmentLength === 0) continue;
+        
+        // Normalize segment direction
+        const segmentDirX = segmentDx / segmentLength;
+        const segmentDirY = segmentDy / segmentLength;
+        
+        // Find closest point on the line segment to our grid point
+        const toPointX = worldX - pathX1;
+        const toPointY = worldY - pathY1;
+        
+        // Project onto the segment
+        let t = (toPointX * segmentDx + toPointY * segmentDy) / (segmentLength * segmentLength);
+        t = Math.max(0, Math.min(1, t)); // Clamp to segment
+        
+        const closestX = pathX1 + t * segmentDx;
+        const closestY = pathY1 + t * segmentDy;
+        
+        // Distance from grid point to closest point on segment
+        const dx = worldX - closestX;
+        const dy = worldY - closestY;
         const distance = Math.sqrt(dx * dx + dy * dy);
         
         if (distance > 0) {
-          // Create perpendicular vector for flow direction
-          const perpX = -dy;
-          const perpY = dx;
-          const perpLength = Math.sqrt(perpX * perpX + perpY * perpY);
+          // Weight decreases with distance (steeper falloff for more focused influence)
+          const weight = 1.0 / (1.0 + distance * 0.02);
+          totalWeight += weight;
           
-          if (perpLength > 0) {
-            const normalizedPerpX = perpX / perpLength;
-            const normalizedPerpY = perpY / perpLength;
-            
-            // Weight decreases with distance
-            const weight = 1.0 / (1.0 + distance * 0.01);
-            totalWeight += weight;
-            
-            totalInfluenceX += normalizedPerpX * weight;
-            totalInfluenceY += normalizedPerpY * weight;
-          }
+          // Create flow direction that's mostly tangent to path with slight perpendicular component
+          const perpX = -segmentDirY;
+          const perpY = segmentDirX;
+          
+          // Determine which side of the path we're on for consistent flow
+          const crossProduct = dx * segmentDirX + dy * segmentDirY;
+          const side = crossProduct > 0 ? 1 : -1;
+          
+          // Mix tangent (80%) with perpendicular (20%) for more natural flow
+          const flowX = segmentDirX * 0.8 + perpX * 0.2 * side;
+          const flowY = segmentDirY * 0.8 + perpY * 0.2 * side;
+          
+          totalInfluenceX += flowX * weight;
+          totalInfluenceY += flowY * weight;
         }
       }
       
@@ -61,7 +88,7 @@ function generateFlowFieldJS(pathPoints: number[], gridWidth: number, gridHeight
         totalInfluenceX /= totalWeight;
         totalInfluenceY /= totalWeight;
         
-        // Normalize
+        // Normalize final direction
         const length = Math.sqrt(totalInfluenceX * totalInfluenceX + totalInfluenceY * totalInfluenceY);
         if (length > 0) {
           totalInfluenceX /= length;
@@ -92,6 +119,12 @@ function generateFlowPathsJS(
     let x = Math.random() * (gridWidth * cellSize);
     let y = Math.random() * (gridHeight * cellSize);
     
+    // Add some velocity for smoother movement
+    let velocityX = 0;
+    let velocityY = 0;
+    const damping = 0.95; // Smooth out sudden direction changes
+    const maxSpeed = cellSize * 0.8; // Maximum step size
+    
     for (let step = 0; step < pathLength; step++) {
       paths.push(x, y);
       
@@ -104,11 +137,27 @@ function generateFlowPathsJS(
         const flowX = flowField[fieldIndex];
         const flowY = flowField[fieldIndex + 1];
         
-        // Move along flow direction
-        x += flowX * cellSize * 0.5;
-        y += flowY * cellSize * 0.5;
+        // Apply flow direction with momentum
+        velocityX = velocityX * damping + flowX * (1 - damping);
+        velocityY = velocityY * damping + flowY * (1 - damping);
+        
+        // Normalize velocity and apply max speed
+        const speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
+        if (speed > 0) {
+          const normalizedVelX = velocityX / speed;
+          const normalizedVelY = velocityY / speed;
+          const stepSize = Math.min(speed, maxSpeed);
+          
+          x += normalizedVelX * stepSize;
+          y += normalizedVelY * stepSize;
+        }
       } else {
         break; // Out of bounds
+      }
+      
+      // Stop if we've moved outside the canvas
+      if (x < 0 || x > gridWidth * cellSize || y < 0 || y > gridHeight * cellSize) {
+        break;
       }
     }
   }

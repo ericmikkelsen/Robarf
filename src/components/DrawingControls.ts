@@ -151,6 +151,11 @@ class DrawingControls extends HTMLElement {
           <div class="range-value" id="num-paths-value">30 paths</div>
         </div>
         <div class="form-field">
+          <label for="flow-strength">Flow Strength</label>
+          <input type="range" id="flow-strength" class="range-input" min="0.1" max="2.0" step="0.1" value="0.8">
+          <div class="range-value" id="flow-strength-value">0.8</div>
+        </div>
+        <div class="form-field">
           <label for="path-length">Path Length</label>
           <input type="range" id="path-length" class="range-input" min="10" max="200" value="50">
           <div class="range-value" id="path-length-value">50 steps</div>
@@ -184,6 +189,8 @@ class DrawingControls extends HTMLElement {
     const numPathsValue = this.shadowRoot.getElementById('num-paths-value');
     const pathLength = this.shadowRoot.getElementById('path-length') as HTMLInputElement;
     const pathLengthValue = this.shadowRoot.getElementById('path-length-value');
+    const flowStrength = this.shadowRoot.getElementById('flow-strength') as HTMLInputElement;
+    const flowStrengthValue = this.shadowRoot.getElementById('flow-strength-value');
 
     strokeWidth?.addEventListener('input', () => {
       if (strokeWidthValue) strokeWidthValue.textContent = `${strokeWidth.value}px`;
@@ -202,6 +209,10 @@ class DrawingControls extends HTMLElement {
 
     pathLength?.addEventListener('input', () => {
       if (pathLengthValue) pathLengthValue.textContent = `${pathLength.value} steps`;
+    });
+
+    flowStrength?.addEventListener('input', () => {
+      if (flowStrengthValue) flowStrengthValue.textContent = flowStrength.value;
     });
 
     // Drawing mode change
@@ -223,11 +234,13 @@ class DrawingControls extends HTMLElement {
     // Button actions
     const generateBtn = this.shadowRoot.getElementById('generate-flow-field') as HTMLButtonElement;
     generateBtn?.addEventListener('click', () => {
+      const flowStrengthInput = this.shadowRoot?.getElementById('flow-strength') as HTMLInputElement;
       this.dispatchEvent(new CustomEvent('generate-flow-field', {
         detail: {
           gridSize: parseInt(gridSize.value),
           numPaths: parseInt(numPaths.value),
-          pathLength: parseInt(pathLength.value)
+          pathLength: parseInt(pathLength.value),
+          flowStrength: parseFloat(flowStrengthInput?.value || '0.8')
         }
       }));
     });

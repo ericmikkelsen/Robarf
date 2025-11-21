@@ -76,7 +76,7 @@ class RobarfApp {
   }
 
   private async handleGenerateFlowField(event: CustomEvent) {
-    const { gridSize, numPaths, pathLength } = event.detail;
+    const { gridSize, numPaths, pathLength, flowStrength } = event.detail;
 
     if (!this.lastStrokeData) {
       this.updateStatus('No stroke data available. Draw a path first.');
