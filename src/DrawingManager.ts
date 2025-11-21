@@ -326,7 +326,7 @@ export class DrawingManager {
     const g = parseInt(hex.substr(2, 2), 16);
     const b = parseInt(hex.substr(4, 2), 16);
 
-    const variance = (randomness / 100) * 255;
+    const variance = (randomness / 100) * 255 * 2; // Multiply by 2 for full range
     const newR = Math.max(0, Math.min(255, r + (Math.random() - 0.5) * variance));
     const newG = Math.max(0, Math.min(255, g + (Math.random() - 0.5) * variance));
     const newB = Math.max(0, Math.min(255, b + (Math.random() - 0.5) * variance));
