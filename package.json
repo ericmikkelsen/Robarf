@@ -1,0 +1,21 @@
+{
+  "name": "robarf",
+  "version": "1.0.0",
+  "description": "Robarf is an web page that let's you draw on an svg and use generative tools as your paint brushes.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run asbuild && vite build",
+    "preview": "vite preview",
+    "asbuild": "asc assembly/index.ts --target release --outFile public/optimized.wasm --bindings esm"
+  },
+  "keywords": ["svg", "generative-art", "drawing", "flow-fields"],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@assemblyscript/loader": "^0.28.9",
+    "assemblyscript": "^0.28.9",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.1"
+  }
+}
