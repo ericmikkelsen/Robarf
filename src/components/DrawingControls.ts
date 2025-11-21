@@ -132,6 +132,14 @@ class DrawingControls extends HTMLElement {
           <div class="range-value" id="stroke-width-value">2px</div>
         </div>
         <div class="form-field">
+          <label for="background-color">Background Color</label>
+          <input type="color" id="background-color" value="#ffffff">
+        </div>
+        <div class="form-field">
+          <label for="flow-stroke-color">Flow Stroke Color</label>
+          <input type="color" id="flow-stroke-color" value="#000000">
+        </div>
+        <div class="form-field">
           <label>
             <input type="checkbox" id="show-grid"> Show Grid
           </label>
@@ -239,6 +247,21 @@ class DrawingControls extends HTMLElement {
     showGrid?.addEventListener('change', () => {
       this.dispatchEvent(new CustomEvent('toggle-grid', { 
         detail: { show: showGrid.checked }
+      }));
+    });
+
+    // Color pickers
+    const backgroundColor = this.shadowRoot.getElementById('background-color') as HTMLInputElement;
+    backgroundColor?.addEventListener('input', () => {
+      this.dispatchEvent(new CustomEvent('background-color-change', {
+        detail: { color: backgroundColor.value }
+      }));
+    });
+
+    const flowStrokeColor = this.shadowRoot.getElementById('flow-stroke-color') as HTMLInputElement;
+    flowStrokeColor?.addEventListener('input', () => {
+      this.dispatchEvent(new CustomEvent('flow-stroke-color-change', {
+        detail: { color: flowStrokeColor.value }
       }));
     });
 

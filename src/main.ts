@@ -44,6 +44,8 @@ class RobarfApp {
     this.controls.addEventListener('stroke-width-change', this.handleStrokeWidthChange.bind(this) as EventListener);
     this.controls.addEventListener('drawing-mode-change', this.handleDrawingModeChange.bind(this) as EventListener);
     this.controls.addEventListener('toggle-grid', this.handleToggleGrid.bind(this) as EventListener);
+    this.controls.addEventListener('background-color-change', this.handleBackgroundColorChange.bind(this) as EventListener);
+    this.controls.addEventListener('flow-stroke-color-change', this.handleFlowStrokeColorChange.bind(this) as EventListener);
     this.controls.addEventListener('generate-flow-field', this.handleGenerateFlowField.bind(this) as unknown as EventListener);
     this.controls.addEventListener('clear-canvas', this.handleClearCanvas.bind(this) as EventListener);
     this.controls.addEventListener('export-svg', this.handleExportSvg.bind(this) as EventListener);
@@ -73,6 +75,19 @@ class RobarfApp {
     const { show } = event.detail;
     this.drawingManager.setShowGrid(show);
     this.updateStatus(`Grid ${show ? 'enabled' : 'disabled'}`);
+  }
+
+  private handleBackgroundColorChange(event: CustomEvent) {
+    const { color } = event.detail;
+    const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
+    if (canvas) {
+      canvas.style.backgroundColor = color;
+    }
+  }
+
+  private handleFlowStrokeColorChange(event: CustomEvent) {
+    const { color } = event.detail;
+    this.drawingManager.setFlowStrokeColor(color);
   }
 
   private async handleGenerateFlowField(event: CustomEvent) {

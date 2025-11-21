@@ -11,6 +11,7 @@ export class DrawingManager {
   private currentPoints: { x: number; y: number }[] = [];
   private strokeGroups: SVGGElement[] = [];
   private strokeWidth = 2;
+  private flowStrokeColor = '#000000';
   private drawingMode: 'draw' | 'erase' = 'draw';
   private lastDrawTime = 0;
   private drawingThrottle = 16; // ~60fps
@@ -308,6 +309,10 @@ export class DrawingManager {
     this.strokeWidth = width;
   }
 
+  public setFlowStrokeColor(color: string) {
+    this.flowStrokeColor = color;
+  }
+
   public setDrawingMode(mode: 'draw' | 'erase') {
     this.drawingMode = mode;
     this.svg.style.cursor = mode === 'erase' ? 'crosshair' : 'default';
@@ -331,6 +336,7 @@ export class DrawingManager {
       
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.classList.add('generated-stroke');
+      path.setAttribute('stroke', this.flowStrokeColor);
       
       // Create smooth curved path using quadratic curves
       let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;
