@@ -368,9 +368,9 @@ export class DrawingManager {
       const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
       path.setAttribute('stroke', strokeColor);
       
-      // Apply stroke width with randomness
-      const variance = (this.strokeRandomness / 100) * this.strokeWidth * 3;
-      const randomizedWidth = Math.max(0.5, this.strokeWidth + (Math.random() - 0.5) * variance * 2);
+      // Apply stroke width with randomness - multiply by random factor
+      const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
+      const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
       path.setAttribute('stroke-width', randomizedWidth.toString());
       path.setAttribute('vector-effect', 'non-scaling-stroke');
       
