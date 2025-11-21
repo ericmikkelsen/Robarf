@@ -112,9 +112,36 @@ export function generateFlowPaths(
   const paths: Float64Array = new Float64Array(numPaths * pathLength * 2);
   
   for (let pathIndex = 0; pathIndex < numPaths; pathIndex++) {
-    // Random starting position
-    let x: f64 = Math.random() * (gridWidth * cellSize);
-    let y: f64 = Math.random() * (gridHeight * cellSize);
+    // Start particles near areas with flow (not completely random)
+    let x: f64, y: f64;
+    let attempts: i32 = 0;
+    do {
+      x = Math.random() * (gridWidth * cellSize);
+      y = Math.random() * (gridHeight * cellSize);
+      
+      // Check if this position has meaningful flow
+      const gridX = Math.floor(x / cellSize) as i32;
+      const gridY = Math.floor(y / cellSize) as i32;
+      
+      if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
+        const fieldIndex = (gridY * gridWidth + gridX) * 2;
+        const flowX = flowField[fieldIndex];
+        const flowY = flowField[fieldIndex + 1];
+        const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
+        
+        // Accept this position if it has decent flow or we've tried too many times
+        if (flowMagnitude > 0.1 || attempts > 50) {
+          break;
+        }
+      }
+      attempts++;
+    } while (attempts < 100);
+    
+    // Add some velocity for smoother movement
+    let velocityX: f64 = 0;
+    let velocityY: f64 = 0;
+    const damping: f64 = 0.95;
+    const maxSpeed: f64 = cellSize * 0.8;
     
     for (let step = 0; step < pathLength; step++) {
       const resultIndex = (pathIndex * pathLength + step) * 2;
@@ -130,11 +157,33 @@ export function generateFlowPaths(
         const flowX = flowField[fieldIndex];
         const flowY = flowField[fieldIndex + 1];
         
-        // Move along flow direction
-        x += flowX * cellSize * 0.5;
-        y += flowY * cellSize * 0.5;
+        // Only continue if there's meaningful flow
+        const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
+        if (flowMagnitude < 0.01) {
+          break; // Stop if we're in an area with no flow
+        }
+        
+        // Apply flow direction with momentum
+        velocityX = velocityX * damping + flowX * (1 - damping);
+        velocityY = velocityY * damping + flowY * (1 - damping);
+        
+        // Normalize velocity and apply max speed
+        const speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
+        if (speed > 0) {
+          const normalizedVelX = velocityX / speed;
+          const normalizedVelY = velocityY / speed;
+          const stepSize = Math.min(speed, maxSpeed);
+          
+          x += normalizedVelX * stepSize;
+          y += normalizedVelY * stepSize;
+        }
       } else {
         break; // Out of bounds
+      }
+      
+      // Stop if we've moved outside the canvas
+      if (x < 0 || x > gridWidth * cellSize || y < 0 || y > gridHeight * cellSize) {
+        break;
       }
     }
   }

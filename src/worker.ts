@@ -104,9 +104,30 @@ function generateFlowPathsJS(
   const paths: number[] = [];
   
   for (let pathIndex = 0; pathIndex < numPaths; pathIndex++) {
-    // Random starting position
-    let x = Math.random() * (gridWidth * cellSize);
-    let y = Math.random() * (gridHeight * cellSize);
+    // Start particles near areas with flow (not completely random)
+    let x, y;
+    let attempts = 0;
+    do {
+      x = Math.random() * (gridWidth * cellSize);
+      y = Math.random() * (gridHeight * cellSize);
+      
+      // Check if this position has meaningful flow
+      const gridX = Math.floor(x / cellSize);
+      const gridY = Math.floor(y / cellSize);
+      
+      if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
+        const fieldIndex = (gridY * gridWidth + gridX) * 2;
+        const flowX = flowField[fieldIndex];
+        const flowY = flowField[fieldIndex + 1];
+        const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
+        
+        // Accept this position if it has decent flow or we've tried too many times
+        if (flowMagnitude > 0.1 || attempts > 50) {
+          break;
+        }
+      }
+      attempts++;
+    } while (attempts < 100);
     
     // Add some velocity for smoother movement
     let velocityX = 0;
@@ -125,6 +146,12 @@ function generateFlowPathsJS(
         const fieldIndex = (gridY * gridWidth + gridX) * 2;
         const flowX = flowField[fieldIndex];
         const flowY = flowField[fieldIndex + 1];
+        
+        // Only continue if there's meaningful flow
+        const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
+        if (flowMagnitude < 0.01) {
+          break; // Stop if we're in an area with no flow
+        }
         
         // Apply flow direction with momentum
         velocityX = velocityX * damping + flowX * (1 - damping);

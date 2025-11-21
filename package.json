@@ -4,6 +4,7 @@
   "description": "Robarf is an web page that let's you draw on an svg and use generative tools as your paint brushes.",
   "type": "module",
   "scripts": {
+    "start": "npm run dev",
     "dev": "vite",
     "build": "npm run asbuild && vite build",
     "preview": "vite preview",
