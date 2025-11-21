@@ -197,6 +197,14 @@ export class DrawingManager {
     
     this.currentPoints.push(point);
     
+    // Emit progress event for live generation
+    const progressEvent = new CustomEvent('stroke-in-progress', {
+      detail: {
+        points: this.currentPoints.slice()
+      }
+    });
+    this.svg.dispatchEvent(progressEvent);
+    
     let pathData = `M ${this.currentPoints[0].x} ${this.currentPoints[0].y}`;
     
     if (this.currentPoints.length > 1) {

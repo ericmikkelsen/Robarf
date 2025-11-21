@@ -9,6 +9,10 @@ class RobarfApp {
   private controls: HTMLElement;
   private lastStrokeData: { points: { x: number; y: number }[] } | null = null;
   private autoGenerate = true;
+  private liveGeneration = true;
+  private isGenerating = false;
+  private generationThrottle = 500; // Generate every 500ms while drawing
+  private lastGenerationTime = 0;
   private flowFieldSettings = {
     gridSize: 20,
     numPaths: 50,
@@ -47,6 +51,7 @@ class RobarfApp {
     // Canvas events
     const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
     canvas.addEventListener('stroke-completed', this.handleStrokeCompleted.bind(this) as EventListener);
+    canvas.addEventListener('stroke-in-progress', this.handleStrokeInProgress.bind(this) as EventListener);
 
     // Control events
     this.controls.addEventListener('stroke-width-change', this.handleStrokeWidthChange.bind(this) as EventListener);
@@ -74,6 +79,21 @@ class RobarfApp {
     } else {
       this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see streams running parallel to your path.`);
     }
+  }
+
+  private handleStrokeInProgress(event: CustomEvent) {
+    if (!this.liveGeneration) return;
+    
+    const { points } = event.detail;
+    const now = Date.now();
+    
+    // Throttle generation to avoid overwhelming the system
+    if (now - this.lastGenerationTime < this.generationThrottle) return;
+    if (this.isGenerating) return; // Skip if still generating from previous call
+    
+    this.lastGenerationTime = now;
+    this.lastStrokeData = { points };
+    this.generateFlowFieldForStroke();
   }
 
   private handleStrokeWidthChange(event: CustomEvent) {
@@ -131,6 +151,7 @@ class RobarfApp {
       return;
     }
 
+    this.isGenerating = true;
     this.setGenerating(true);
     this.updateStatus('Creating flow field parallel to your path...');
 
@@ -184,6 +205,7 @@ class RobarfApp {
       console.error('Flow field generation failed:', error);
       this.updateStatus(`Generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
+      this.isGenerating = false;
       this.setGenerating(false);
     }
   }
