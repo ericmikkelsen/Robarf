@@ -177,9 +177,8 @@ function generateFlowPathsJS(
       const x = pathPoints[ix];
       const y = pathPoints[ix + 1];
       const {px, py} = smoothedDirs[i];
-      const jitter = dist * 0.15 * (rng.random() - 0.5);
-      const ox = x + (px * dist + jitter * px) * side;
-      const oy = y + (py * dist + jitter * py) * side;
+      const ox = x + px * dist * side;
+      const oy = y + py * dist * side;
       result.push(ox, oy);
     }
     // separator

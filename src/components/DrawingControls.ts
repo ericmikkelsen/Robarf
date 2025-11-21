@@ -8,6 +8,50 @@ class DrawingControls extends HTMLElement {
   connectedCallback() {
     this.render();
     this.setupEventListeners();
+    this.initializeRandomColor();
+  }
+
+  private generateRandomSaturatedColor(): string {
+    // Generate a random hue (0-360)
+    const hue = Math.floor(Math.random() * 360);
+    // High saturation (80-100%)
+    const saturation = 80 + Math.floor(Math.random() * 20);
+    // Medium lightness for vibrant colors (45-65%)
+    const lightness = 45 + Math.floor(Math.random() * 20);
+    
+    // Convert HSL to RGB
+    const h = hue / 360;
+    const s = saturation / 100;
+    const l = lightness / 100;
+    
+    const hue2rgb = (p: number, q: number, t: number) => {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1/6) return p + (q - p) * 6 * t;
+      if (t < 1/2) return q;
+      if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+      return p;
+    };
+    
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const r = Math.round(hue2rgb(p, q, h + 1/3) * 255);
+    const g = Math.round(hue2rgb(p, q, h) * 255);
+    const b = Math.round(hue2rgb(p, q, h - 1/3) * 255);
+    
+    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+  }
+
+  private initializeRandomColor() {
+    const flowStrokeColor = this.shadowRoot?.getElementById('flow-stroke-color') as HTMLInputElement;
+    if (flowStrokeColor) {
+      const randomColor = this.generateRandomSaturatedColor();
+      flowStrokeColor.value = randomColor;
+      // Dispatch event to set initial color
+      this.dispatchEvent(new CustomEvent('flow-stroke-color-change', {
+        detail: { color: randomColor }
+      }));
+    }
   }
 
   render() {
@@ -128,8 +172,8 @@ class DrawingControls extends HTMLElement {
         </div>
         <div class="form-field">
           <label for="stroke-width">Stroke Width</label>
-          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="2">
-          <div class="range-value" id="stroke-width-value">2px</div>
+          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="4">
+          <div class="range-value" id="stroke-width-value">4px</div>
         </div>
         <div class="form-field">
           <label for="background-color">Background Color</label>
@@ -141,13 +185,13 @@ class DrawingControls extends HTMLElement {
         </div>
         <div class="form-field">
           <label for="color-randomness">Color Randomness</label>
-          <input type="range" id="color-randomness" class="range-input" min="0" max="100" value="0">
-          <div class="range-value" id="color-randomness-value">0%</div>
+          <input type="range" id="color-randomness" class="range-input" min="0" max="100" value="50">
+          <div class="range-value" id="color-randomness-value">50%</div>
         </div>
         <div class="form-field">
           <label for="stroke-randomness">Stroke Randomness</label>
-          <input type="range" id="stroke-randomness" class="range-input" min="0" max="100" value="0">
-          <div class="range-value" id="stroke-randomness-value">0%</div>
+          <input type="range" id="stroke-randomness" class="range-input" min="0" max="100" value="50">
+          <div class="range-value" id="stroke-randomness-value">50%</div>
         </div>
         <div class="form-field">
           <label>

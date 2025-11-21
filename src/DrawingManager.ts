@@ -10,10 +10,10 @@ export class DrawingManager {
   private cursorIndicator: SVGCircleElement | null = null;
   private currentPoints: { x: number; y: number }[] = [];
   private strokeGroups: SVGGElement[] = [];
-  private strokeWidth = 2;
+  private strokeWidth = 4;
   private flowStrokeColor = '#000000';
-  private colorRandomness = 0;
-  private strokeRandomness = 0;
+  private colorRandomness = 50;
+  private strokeRandomness = 50;
   private drawingMode: 'draw' | 'erase' = 'draw';
   private lastDrawTime = 0;
   private drawingThrottle = 16; // ~60fps
@@ -373,22 +373,42 @@ export class DrawingManager {
     generatedPaths.forEach(path => path.remove());
   }
 
-  public addGeneratedPaths(group: SVGGElement, paths: number[][]) {
-    paths.forEach((pathPoints) => {
+  public addGeneratedPaths(group: SVGGElement, paths: number[][], shouldUpdateColors: boolean = true) {
+    const existingPaths = Array.from(group.querySelectorAll('.generated-stroke')) as SVGPathElement[];
+    
+    paths.forEach((pathPoints, index) => {
       if (pathPoints.length < 4) return; // Need at least 2 points (x,y pairs)
       
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.classList.add('generated-stroke');
-      const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
-      path.setAttribute('stroke', strokeColor);
+      // Reuse existing path element if available, otherwise create new one
+      let path: SVGPathElement;
+      const isNewPath = index >= existingPaths.length;
       
-      // Apply stroke width with randomness - multiply by random factor
-      const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
-      const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
-      path.setAttribute('stroke-width', randomizedWidth.toString());
-      path.setAttribute('vector-effect', 'non-scaling-stroke');
-      path.setAttribute('fill', 'none');
+      if (!isNewPath) {
+        path = existingPaths[index];
+      } else {
+        path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.classList.add('generated-stroke');
+        path.setAttribute('vector-effect', 'non-scaling-stroke');
+        path.setAttribute('fill', 'none');
+        
+        // Set initial opacity
+        const opacity = 0.6 + Math.random() * 0.3;
+        path.style.opacity = opacity.toString();
+        
+        group.appendChild(path);
+      }
       
+      // Only update colors if requested (for throttling) or if it's a new path
+      if (shouldUpdateColors || isNewPath) {
+        const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
+        path.setAttribute('stroke', strokeColor);
+        
+        const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
+        const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
+        path.setAttribute('stroke-width', randomizedWidth.toString());
+      }
+      
+      // Always update path data
       // Create ultra-smooth path using cubic Bézier curves
       let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;
       
@@ -441,13 +461,12 @@ export class DrawingManager {
       }
       
       path.setAttribute('d', pathData);
-      
-      // Add subtle variation in opacity for more organic look
-      const opacity = 0.6 + Math.random() * 0.3;
-      path.style.opacity = opacity.toString();
-      
-      group.appendChild(path);
     });
+    
+    // Remove excess paths if we have fewer paths now
+    for (let i = paths.length; i < existingPaths.length; i++) {
+      existingPaths[i].remove();
+    }
   }
 
   private clearPreview() {

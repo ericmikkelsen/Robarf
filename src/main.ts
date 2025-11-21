@@ -12,6 +12,7 @@ class RobarfApp {
   private liveGeneration = true;
   private isGenerating = false;
   private pendingGenerationFrame: number | null = null;
+  private liveGenerationFrameCount = 0;
   private flowFieldSettings = {
     gridSize: 20,
     numPaths: 10,
@@ -72,6 +73,9 @@ class RobarfApp {
     const { points } = event.detail;
     this.lastStrokeData = { points };
     
+    // Reset frame counter when stroke completes
+    this.liveGenerationFrameCount = 0;
+    
     if (this.autoGenerate) {
       // Automatically generate flow field
       this.generateFlowFieldForStroke();
@@ -86,6 +90,9 @@ class RobarfApp {
     
     const { points } = event.detail;
     this.lastStrokeData = { points };
+    
+    // Increment frame counter for throttling color updates
+    this.liveGenerationFrameCount++;
     
     // Use RAF to schedule generation on next frame
     if (this.pendingGenerationFrame === null) {
@@ -201,9 +208,9 @@ class RobarfApp {
       console.log('Received', paths.length, 'paths from worker, adding to stroke group');
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
-        // Clear previous generated paths during live generation to avoid accumulation
-        this.drawingManager.clearGeneratedPathsFromGroup(lastGroup);
-        this.drawingManager.addGeneratedPaths(lastGroup, paths);
+        // Update paths, only update colors every 10th frame for smooth transitions
+        const shouldUpdateColors = this.liveGenerationFrameCount % 10 === 0;
+        this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {
         this.updateStatus('No stroke group available for generated paths.');
