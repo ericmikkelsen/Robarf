@@ -52,6 +52,18 @@ class DrawingControls extends HTMLElement {
           border-radius: 4px;
           font-size: 0.85rem;
           font-family: inherit;
+          transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        
+        input[type="checkbox"] {
+          width: auto;
+          margin-right: 0.5rem;
+        }
+        
+        label:has(input[type="checkbox"]) {
+          display: flex;
+          align-items: center;
+          cursor: pointer;
         }
         
         input:focus, select:focus {
@@ -118,6 +130,11 @@ class DrawingControls extends HTMLElement {
           <label for="stroke-width">Stroke Width</label>
           <input type="range" id="stroke-width" class="range-input" min="1" max="10" value="2">
           <div class="range-value" id="stroke-width-value">2px</div>
+        </div>
+        <div class="form-field">
+          <label>
+            <input type="checkbox" id="show-grid"> Show Grid
+          </label>
         </div>
       </div>
       
@@ -192,6 +209,14 @@ class DrawingControls extends HTMLElement {
     drawingMode?.addEventListener('change', () => {
       this.dispatchEvent(new CustomEvent('drawing-mode-change', { 
         detail: { mode: drawingMode.value }
+      }));
+    });
+
+    // Grid toggle
+    const showGrid = this.shadowRoot.getElementById('show-grid') as HTMLInputElement;
+    showGrid?.addEventListener('change', () => {
+      this.dispatchEvent(new CustomEvent('toggle-grid', { 
+        detail: { show: showGrid.checked }
       }));
     });
 

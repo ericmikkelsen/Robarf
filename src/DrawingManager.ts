@@ -1,17 +1,57 @@
-// SVG Drawing Handler
+// SVG Drawing Handler with Enhanced UX
 export class DrawingManager {
   private svg: SVGSVGElement;
+  private drawingLayer!: SVGGElement;
+  private previewLayer!: SVGGElement;
+  private cursorLayer!: SVGGElement;
   private isDrawing = false;
   private currentPath: SVGPathElement | null = null;
+  private previewPath: SVGPathElement | null = null;
+  private cursorIndicator: SVGCircleElement | null = null;
   private currentPoints: { x: number; y: number }[] = [];
   private strokeGroups: SVGGElement[] = [];
   private strokeWidth = 2;
   private drawingMode: 'draw' | 'erase' = 'draw';
+  private lastDrawTime = 0;
+  private drawingThrottle = 16; // ~60fps
+  private showGrid = false;
 
   constructor(svgElement: SVGSVGElement) {
     this.svg = svgElement;
+    this.setupLayers();
     this.setupEventListeners();
     this.setupViewBox();
+    this.createCursorIndicator();
+  }
+
+  private setupLayers() {
+    this.drawingLayer = this.svg.querySelector('#drawing-layer') || this.createLayer('drawing-layer');
+    this.previewLayer = this.svg.querySelector('#preview-layer') || this.createLayer('preview-layer');
+    this.cursorLayer = this.svg.querySelector('#cursor-layer') || this.createLayer('cursor-layer');
+  }
+
+  private createLayer(id: string): SVGGElement {
+    const layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    layer.id = id;
+    this.svg.appendChild(layer);
+    return layer;
+  }
+
+  private createCursorIndicator() {
+    this.cursorIndicator = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    this.cursorIndicator.classList.add('cursor-indicator');
+    this.cursorIndicator.setAttribute('r', (this.strokeWidth / 2).toString());
+    this.cursorIndicator.style.display = 'none';
+    this.cursorLayer.appendChild(this.cursorIndicator);
+  }
+
+  private updateCursorIndicator(point: { x: number; y: number }) {
+    if (this.cursorIndicator) {
+      this.cursorIndicator.setAttribute('cx', point.x.toString());
+      this.cursorIndicator.setAttribute('cy', point.y.toString());
+      this.cursorIndicator.setAttribute('r', (this.strokeWidth / 2).toString());
+      this.cursorIndicator.style.display = this.drawingMode === 'erase' ? 'block' : 'none';
+    }
   }
 
   private setupViewBox() {
@@ -25,6 +65,8 @@ export class DrawingManager {
     this.svg.addEventListener('mousemove', this.handleMove.bind(this));
     this.svg.addEventListener('mouseup', this.handleEnd.bind(this));
     this.svg.addEventListener('mouseleave', this.handleEnd.bind(this));
+    this.svg.addEventListener('mouseenter', this.handleMouseEnter.bind(this));
+    this.svg.addEventListener('mouseleave', this.handleMouseLeave.bind(this));
 
     // Touch events
     this.svg.addEventListener('touchstart', this.handleTouchStart.bind(this), { passive: false });
@@ -77,9 +119,17 @@ export class DrawingManager {
   }
 
   private handleMove(event: MouseEvent) {
-    if (!this.isDrawing || this.drawingMode === 'erase') return;
-    
     const point = this.getEventPoint(event);
+    
+    // Always update cursor indicator
+    this.updateCursorIndicator(point);
+    
+    // Throttle drawing for better performance
+    const now = Date.now();
+    if (!this.isDrawing || this.drawingMode === 'erase') return;
+    if (now - this.lastDrawTime < this.drawingThrottle) return;
+    
+    this.lastDrawTime = now;
     this.addPointToCurrentStroke(point);
   }
 
@@ -96,6 +146,20 @@ export class DrawingManager {
       this.finishCurrentStroke();
     }
     this.isDrawing = false;
+    this.clearPreview();
+  }
+
+  private handleMouseEnter() {
+    if (this.cursorIndicator) {
+      this.cursorIndicator.style.display = this.drawingMode === 'erase' ? 'block' : 'none';
+    }
+  }
+
+  private handleMouseLeave() {
+    if (this.cursorIndicator) {
+      this.cursorIndicator.style.display = 'none';
+    }
+    this.clearPreview();
   }
 
   private handleErase(event: MouseEvent) {
@@ -112,7 +176,8 @@ export class DrawingManager {
     // Create a new group for this stroke
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.classList.add('stroke-group');
-    this.svg.appendChild(group);
+    group.style.filter = 'url(#drop-shadow)';
+    this.drawingLayer.appendChild(group);
     this.strokeGroups.push(group);
 
     // Create the human path element
@@ -277,8 +342,36 @@ export class DrawingManager {
     });
   }
 
+  private clearPreview() {
+    if (this.previewPath) {
+      this.previewPath.remove();
+      this.previewPath = null;
+    }
+  }
+
+  public toggleGrid() {
+    this.showGrid = !this.showGrid;
+    const gridBg = this.svg.querySelector('#grid-background') as SVGRectElement;
+    if (gridBg) {
+      gridBg.setAttribute('opacity', this.showGrid ? '1' : '0');
+    }
+  }
+
+  public setShowGrid(show: boolean) {
+    this.showGrid = show;
+    const gridBg = this.svg.querySelector('#grid-background') as SVGRectElement;
+    if (gridBg) {
+      gridBg.setAttribute('opacity', show ? '1' : '0');
+    }
+  }
+
   public exportSVG(): string {
     const clone = this.svg.cloneNode(true) as SVGSVGElement;
+    // Remove cursor and preview layers from export
+    const cursorLayer = clone.querySelector('#cursor-layer');
+    const previewLayer = clone.querySelector('#preview-layer');
+    cursorLayer?.remove();
+    previewLayer?.remove();
     return new XMLSerializer().serializeToString(clone);
   }
 }

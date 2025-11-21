@@ -43,6 +43,7 @@ class RobarfApp {
     // Control events
     this.controls.addEventListener('stroke-width-change', this.handleStrokeWidthChange.bind(this) as EventListener);
     this.controls.addEventListener('drawing-mode-change', this.handleDrawingModeChange.bind(this) as EventListener);
+    this.controls.addEventListener('toggle-grid', this.handleToggleGrid.bind(this) as EventListener);
     this.controls.addEventListener('generate-flow-field', this.handleGenerateFlowField.bind(this) as unknown as EventListener);
     this.controls.addEventListener('clear-canvas', this.handleClearCanvas.bind(this) as EventListener);
     this.controls.addEventListener('export-svg', this.handleExportSvg.bind(this) as EventListener);
@@ -66,6 +67,12 @@ class RobarfApp {
     const { mode } = event.detail;
     this.drawingManager.setDrawingMode(mode);
     this.updateStatus(`Switched to ${mode} mode.`);
+  }
+
+  private handleToggleGrid(event: CustomEvent) {
+    const { show } = event.detail;
+    this.drawingManager.setShowGrid(show);
+    this.updateStatus(`Grid ${show ? 'enabled' : 'disabled'}`);
   }
 
   private async handleGenerateFlowField(event: CustomEvent) {
