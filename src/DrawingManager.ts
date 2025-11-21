@@ -308,6 +308,9 @@ export class DrawingManager {
 
   public setStrokeWidth(width: number) {
     this.strokeWidth = width;
+    if (this.cursorIndicator) {
+      this.cursorIndicator.setAttribute('r', (width / 2).toString());
+    }
   }
 
   public setFlowStrokeColor(color: string) {
@@ -359,6 +362,8 @@ export class DrawingManager {
       path.classList.add('generated-stroke');
       const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
       path.setAttribute('stroke', strokeColor);
+      path.setAttribute('stroke-width', this.strokeWidth.toString());
+      path.setAttribute('vector-effect', 'non-scaling-stroke');
       
       // Create smooth curved path using quadratic curves
       let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;
@@ -391,11 +396,9 @@ export class DrawingManager {
       
       path.setAttribute('d', pathData);
       
-      // Add subtle variation in opacity and stroke width for more organic look
+      // Add subtle variation in opacity for more organic look
       const opacity = 0.6 + Math.random() * 0.3;
-      const strokeWidth = 0.5 + Math.random() * 0.5;
       path.style.opacity = opacity.toString();
-      path.style.strokeWidth = strokeWidth.toString();
       
       group.appendChild(path);
     });
