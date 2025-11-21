@@ -20,47 +20,22 @@
     .app-container {
       display: flex;
       flex-direction: column;
-      min-height: 100vh;
     }
     
     header {
-      background: white;
-      padding: 1rem;
-      border-bottom: 1px solid #e0e0e0;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-    }
-    
-    .header-content {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      max-width: 1200px;
-      margin: 0 auto;
-    }
-    
-    .logo {
-      font-size: 1.5rem;
-      font-weight: bold;
-      color: #333;
+      display: none;
     }
     
     .main-content {
       display: flex;
-      flex: 1;
-      max-width: 1200px;
-      margin: 0 auto;
-      width: 100%;
+      flex-direction: column;
     }
     
     .canvas-container {
-      flex: 1;
-      background: white;
-      margin: 1rem;
-      border-radius: 8px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
       position: relative;
-      min-height: 500px;
+      overflow: hidden;
     }
     
     .drawing-area {
@@ -70,13 +45,9 @@
     }
     
     .controls-panel {
-      width: 300px;
+      width: 100%;
       background: white;
-      margin: 1rem 1rem 1rem 0;
-      border-radius: 8px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-      overflow-y: auto;
-      max-height: 80vh;
+      border-top: 1px solid #e0e0e0;
     }
     
     .controls-header {
@@ -88,43 +59,20 @@
     
     .controls-content {
       padding: 1rem;
+      max-width: 1200px;
+      margin: 0 auto;
     }
     
     /* Mobile responsive */
     @media (max-width: 768px) {
-      .main-content {
-        flex-direction: column;
-      }
-      
-      .controls-panel {
-        width: auto;
-        margin: 0 1rem 1rem 1rem;
-        max-height: none;
-        order: -1;
-      }
-      
       .canvas-container {
-        margin: 0 1rem 1rem 1rem;
-      }
-      
-      .drawing-area {
-        height: 50vh;
-        min-height: 300px;
+        height: 100vh;
       }
     }
     
     @media (max-width: 480px) {
-      .header-content {
-        padding: 0 0.5rem;
-      }
-      
       .logo {
         font-size: 1.25rem;
-      }
-      
-      .canvas-container,
-      .controls-panel {
-        margin: 0 0.5rem 0.5rem 0.5rem;
       }
     }
   </style>
@@ -140,7 +88,7 @@
     
     <div class="main-content">
       <div class="canvas-container">
-        <svg class="drawing-area" id="canvas">
+        <svg class="drawing-area" id="canvas" style="background-color: #2C1376;">
           <defs>
             <style>
               .human-stroke { 

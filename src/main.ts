@@ -18,7 +18,7 @@ class RobarfApp {
     numPaths: 10,
     pathLength: 100,
     flowStrength: 3,
-    flowProximity: 2
+    flowProximity: 1
   };
 
   constructor() {

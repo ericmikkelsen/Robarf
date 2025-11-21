@@ -10,8 +10,8 @@ export class DrawingManager {
   private cursorIndicator: SVGCircleElement | null = null;
   private currentPoints: { x: number; y: number }[] = [];
   private strokeGroups: SVGGElement[] = [];
-  private strokeWidth = 4;
-  private flowStrokeColor = '#000000';
+  private strokeWidth = 15;
+  private flowStrokeColor = '#ff0000';
   private colorRandomness = 50;
   private strokeRandomness = 50;
   private drawingMode: 'draw' | 'erase' = 'draw';
