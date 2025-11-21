@@ -146,21 +146,21 @@ class DrawingControls extends HTMLElement {
           <div class="range-value" id="grid-size-value">20x20</div>
         </div>
         <div class="form-field">
-          <label for="num-paths">Generated Paths</label>
-          <input type="range" id="num-paths" class="range-input" min="5" max="100" value="30">
-          <div class="range-value" id="num-paths-value">30 paths</div>
+          <label for="num-paths">Flowing Particles</label>
+          <input type="range" id="num-paths" class="range-input" min="10" max="200" value="50">
+          <div class="range-value" id="num-paths-value">50 particles</div>
         </div>
         <div class="form-field">
-          <label for="flow-strength">Flow Strength</label>
-          <input type="range" id="flow-strength" class="range-input" min="0.1" max="2.0" step="0.1" value="0.8">
-          <div class="range-value" id="flow-strength-value">0.8</div>
+          <label for="flow-strength">Flow Influence</label>
+          <input type="range" id="flow-strength" class="range-input" min="1" max="5" step="0.5" value="3">
+          <div class="range-value" id="flow-strength-value">3</div>
         </div>
         <div class="form-field">
-          <label for="path-length">Path Length</label>
-          <input type="range" id="path-length" class="range-input" min="10" max="200" value="50">
-          <div class="range-value" id="path-length-value">50 steps</div>
+          <label for="path-length">Particle Trail Length</label>
+          <input type="range" id="path-length" class="range-input" min="20" max="300" value="100">
+          <div class="range-value" id="path-length-value">100 steps</div>
         </div>
-        <button id="generate-flow-field" type="button">Generate Flow Field</button>
+        <button id="generate-flow-field" type="button">Release Particles</button>
       </div>
       
       <div class="control-group">
@@ -172,7 +172,7 @@ class DrawingControls extends HTMLElement {
       </div>
       
       <div class="status" id="status">
-        Ready to draw. Start by drawing a path on the canvas.
+        Ready to draw. Draw flow directions on the canvas, then release particles to see them flow.
       </div>
     `;
   }
@@ -204,7 +204,7 @@ class DrawingControls extends HTMLElement {
     });
 
     numPaths?.addEventListener('input', () => {
-      if (numPathsValue) numPathsValue.textContent = `${numPaths.value} paths`;
+      if (numPathsValue) numPathsValue.textContent = `${numPaths.value} particles`;
     });
 
     pathLength?.addEventListener('input', () => {
@@ -267,7 +267,7 @@ class DrawingControls extends HTMLElement {
     const generateBtn = this.shadowRoot?.getElementById('generate-flow-field') as HTMLButtonElement;
     if (generateBtn) {
       generateBtn.disabled = isGenerating;
-      generateBtn.textContent = isGenerating ? 'Generating...' : 'Generate Flow Field';
+      generateBtn.textContent = isGenerating ? 'Releasing...' : 'Release Particles';
     }
   }
 }

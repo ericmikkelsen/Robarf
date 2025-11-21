@@ -30,81 +30,77 @@ export function generateFlowField(
 ): Float64Array {
   const result = new Float64Array(gridWidth * gridHeight * 2);
   
-  for (let y = 0; y < gridHeight; y++) {
-    for (let x = 0; x < gridWidth; x++) {
-      const worldX = x * cellSize;
-      const worldY = y * cellSize;
-      
-      let totalInfluence = new Vector2(0, 0);
-      let totalWeight: f64 = 0;
-      
-      // Calculate influence from path segments (not just points)
-      for (let i = 0; i < pathPoints.length - 2; i += 2) {
-        const pathX1 = pathPoints[i];
-        const pathY1 = pathPoints[i + 1];
-        const pathX2 = pathPoints[i + 2];
-        const pathY2 = pathPoints[i + 3];
+  // Initialize with zero flow
+  for (let i = 0; i < gridWidth * gridHeight * 2; i++) {
+    result[i] = 0;
+  }
+  
+  // Convert drawn path into flow directions
+  for (let i = 0; i < pathPoints.length - 2; i += 2) {
+    const x1 = pathPoints[i];
+    const y1 = pathPoints[i + 1];
+    const x2 = pathPoints[i + 2];
+    const y2 = pathPoints[i + 3];
+    
+    // Calculate direction vector from this segment
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    
+    if (length === 0) continue;
+    
+    // Normalize direction
+    const dirX = dx / length;
+    const dirY = dy / length;
+    
+    // Influence radius around this path segment
+    const influenceRadius = cellSize * 3;
+    
+    // Apply this direction to nearby grid cells
+    const minGridX = Math.max(0, Math.floor((Math.min(x1, x2) - influenceRadius) / cellSize)) as i32;
+    const maxGridX = Math.min(gridWidth - 1, Math.floor((Math.max(x1, x2) + influenceRadius) / cellSize)) as i32;
+    const minGridY = Math.max(0, Math.floor((Math.min(y1, y2) - influenceRadius) / cellSize)) as i32;
+    const maxGridY = Math.min(gridHeight - 1, Math.floor((Math.max(y1, y2) + influenceRadius) / cellSize)) as i32;
+    
+    for (let gy = minGridY; gy <= maxGridY; gy++) {
+      for (let gx = minGridX; gx <= maxGridX; gx++) {
+        const gridWorldX = gx * cellSize + cellSize / 2;
+        const gridWorldY = gy * cellSize + cellSize / 2;
         
-        // Get direction vector of the path segment
-        const segmentDx = pathX2 - pathX1;
-        const segmentDy = pathY2 - pathY1;
-        const segmentLength = Math.sqrt(segmentDx * segmentDx + segmentDy * segmentDy);
+        // Find distance from grid point to the line segment
+        const t = Math.max(0, Math.min(1, 
+          ((gridWorldX - x1) * dx + (gridWorldY - y1) * dy) / (length * length)
+        ));
         
-        if (segmentLength === 0) continue;
+        const closestX = x1 + t * dx;
+        const closestY = y1 + t * dy;
+        const distanceToLine = Math.sqrt(
+          Math.pow(gridWorldX - closestX, 2) + Math.pow(gridWorldY - closestY, 2)
+        );
         
-        // Normalize segment direction
-        const segmentDirX = segmentDx / segmentLength;
-        const segmentDirY = segmentDy / segmentLength;
-        
-        // Find closest point on the line segment to our grid point
-        const toPointX = worldX - pathX1;
-        const toPointY = worldY - pathY1;
-        
-        // Project onto the segment
-        let t = (toPointX * segmentDx + toPointY * segmentDy) / (segmentLength * segmentLength);
-        t = Math.max(0, Math.min(1, t)); // Clamp to segment
-        
-        const closestX = pathX1 + t * segmentDx;
-        const closestY = pathY1 + t * segmentDy;
-        
-        // Distance from grid point to closest point on segment
-        const dx = worldX - closestX;
-        const dy = worldY - closestY;
-        const distance = Math.sqrt(dx * dx + dy * dy);
-        
-        if (distance > 0) {
-          // Weight decreases with distance (steeper falloff for more focused influence)
-          const weight = 1.0 / (1.0 + distance * 0.02);
-          totalWeight += weight;
+        if (distanceToLine <= influenceRadius) {
+          // Weight decreases with distance from the drawn line
+          const weight = 1.0 - (distanceToLine / influenceRadius);
+          const smoothWeight = weight * weight * (3 - 2 * weight); // Smooth falloff
           
-          // Create flow direction that's mostly tangent to path with slight perpendicular component
-          const perpX = -segmentDirY;
-          const perpY = segmentDirX;
+          const index = (gy * gridWidth + gx) * 2;
           
-          // Determine which side of the path we're on for consistent flow
-          const crossProduct = dx * segmentDirX + dy * segmentDirY;
-          const side = crossProduct > 0 ? 1 : -1;
+          // Blend with existing direction (allows multiple strokes to combine)
+          const existingX = result[index];
+          const existingY = result[index + 1];
           
-          // Mix tangent (80%) with perpendicular (20%) for more natural flow
-          const flowX = segmentDirX * 0.8 + perpX * 0.2 * side;
-          const flowY = segmentDirY * 0.8 + perpY * 0.2 * side;
+          // Add new direction with weight
+          const newX = existingX + dirX * smoothWeight;
+          const newY = existingY + dirY * smoothWeight;
+          const newLength = Math.sqrt(newX * newX + newY * newY);
           
-          const flowVec = new Vector2(flowX, flowY);
-          totalInfluence = Vector2.add(
-            totalInfluence, 
-            Vector2.multiply(flowVec, weight)
-          );
+          // Normalize and store
+          if (newLength > 0) {
+            result[index] = newX / newLength;
+            result[index + 1] = newY / newLength;
+          }
         }
       }
-      
-      if (totalWeight > 0) {
-        totalInfluence = Vector2.multiply(totalInfluence, 1.0 / totalWeight);
-        totalInfluence = Vector2.normalize(totalInfluence);
-      }
-      
-      const index = (y * gridWidth + x) * 2;
-      result[index] = totalInfluence.x;
-      result[index + 1] = totalInfluence.y;
     }
   }
   

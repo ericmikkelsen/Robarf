@@ -55,7 +55,7 @@ class RobarfApp {
   private handleStrokeCompleted(event: CustomEvent) {
     const { points } = event.detail;
     this.lastStrokeData = { points };
-    this.updateStatus(`Stroke completed with ${points.length} points. Use Flow Field tool to generate.`);
+    this.updateStatus(`Flow direction drawn with ${points.length} points. Release particles to see them flow along your path.`);
   }
 
   private handleStrokeWidthChange(event: CustomEvent) {
@@ -79,12 +79,12 @@ class RobarfApp {
     const { gridSize, numPaths, pathLength, flowStrength } = event.detail;
 
     if (!this.lastStrokeData) {
-      this.updateStatus('No stroke data available. Draw a path first.');
+      this.updateStatus('Draw flow directions first, then release particles.');
       return;
     }
 
     this.setGenerating(true);
-    this.updateStatus('Generating flow field...');
+    this.updateStatus('Creating flow field from your drawing...');
 
     try {
       // Get canvas dimensions
@@ -108,7 +108,7 @@ class RobarfApp {
       );
 
       // Generate flow paths
-      this.updateStatus('Generating flow paths...');
+      this.updateStatus('Releasing particles into the flow field...');
       const flowPaths = await this.workerManager.generateFlowPaths(
         flowField,
         gridSize,
@@ -136,7 +136,7 @@ class RobarfApp {
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
         this.drawingManager.addGeneratedPaths(lastGroup, paths);
-        this.updateStatus(`Generated ${paths.length} flow field paths.`);
+        this.updateStatus(`Released ${paths.length} particles! Watch them flow along your drawn directions.`);
       } else {
         this.updateStatus('No stroke group available for generated paths.');
       }
