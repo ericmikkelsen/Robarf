@@ -3,13 +3,39 @@ import { instantiate } from '@assemblyscript/loader';
 
 let wasmModule: any = null;
 
+// Seeded random number generator for reproducible results
+class SeededRandom {
+  private seed: number;
+  
+  constructor(seed: number = 12345) {
+    this.seed = seed;
+  }
+  
+  random(): number {
+    this.seed = (this.seed * 9301 + 49297) % 233280;
+    return this.seed / 233280;
+  }
+  
+  setSeed(seed: number) {
+    this.seed = seed;
+  }
+}
+
+const rng = new SeededRandom();
+
 // Load WASM module
 async function loadWasm() {
   try {
     const response = await fetch('/optimized.wasm');
+    if (!response.ok) {
+      throw new Error(`Failed to fetch WASM: ${response.status}`);
+    }
     const bytes = await response.arrayBuffer();
     wasmModule = await instantiate(bytes);
     console.log('WASM module loaded successfully');
+    console.log('Available exports:', Object.keys(wasmModule.exports));
+    console.log('generateFlowField available:', typeof wasmModule.exports.generateFlowField);
+    console.log('generateFlowPaths available:', typeof wasmModule.exports.generateFlowPaths);
   } catch (error) {
     console.warn('WASM module not available, falling back to JS implementation:', error);
   }
@@ -17,6 +43,7 @@ async function loadWasm() {
 
 // JavaScript fallback implementations
 function generateFlowFieldJS(pathPoints: number[], gridWidth: number, gridHeight: number, cellSize: number): number[] {
+  // For now, we'll generate a simple directional field based on path segments
   const result: number[] = [];
   
   for (let y = 0; y < gridHeight; y++) {
@@ -24,69 +51,47 @@ function generateFlowFieldJS(pathPoints: number[], gridWidth: number, gridHeight
       const worldX = x * cellSize + cellSize / 2;
       const worldY = y * cellSize + cellSize / 2;
       
-      let totalInfluenceX = 0;
-      let totalInfluenceY = 0;
-      let totalWeight = 0;
+      let closestDirection = { x: 0, y: 0 };
+      let minDistance = Infinity;
       
-      // Calculate influence from path segments
+      // Find the closest path segment and use its direction
       for (let i = 0; i < pathPoints.length - 2; i += 2) {
         const pathX1 = pathPoints[i];
         const pathY1 = pathPoints[i + 1];
         const pathX2 = pathPoints[i + 2];
         const pathY2 = pathPoints[i + 3];
         
-        // Get direction vector of the path segment (this is what we want to flow parallel to)
+        // Get direction vector of the path segment
         const segmentDx = pathX2 - pathX1;
         const segmentDy = pathY2 - pathY1;
         const segmentLength = Math.sqrt(segmentDx * segmentDx + segmentDy * segmentDy);
         
-        if (segmentLength === 0) continue;
+        if (segmentLength < 1) continue;
         
-        // Normalize segment direction - this becomes our flow direction
-        const flowDirX = segmentDx / segmentLength;
-        const flowDirY = segmentDy / segmentLength;
-        
-        // Find closest point on the line segment to our grid point
+        // Find closest point on this segment
         const toPointX = worldX - pathX1;
         const toPointY = worldY - pathY1;
-        
-        // Project onto the segment
         let t = (toPointX * segmentDx + toPointY * segmentDy) / (segmentLength * segmentLength);
-        t = Math.max(0, Math.min(1, t)); // Clamp to segment
+        t = Math.max(0, Math.min(1, t));
         
         const closestX = pathX1 + t * segmentDx;
         const closestY = pathY1 + t * segmentDy;
+        const distance = Math.sqrt((worldX - closestX) ** 2 + (worldY - closestY) ** 2);
         
-        // Distance from grid point to closest point on segment
-        const dx = worldX - closestX;
-        const dy = worldY - closestY;
-        const distance = Math.sqrt(dx * dx + dy * dy);
-        
-        if (distance < cellSize * 4) { // Influence radius
-          // Weight decreases with distance from the path
-          const weight = Math.exp(-distance / (cellSize * 2)); // Smooth exponential falloff
-          totalWeight += weight;
-          
-          // Flow direction is parallel to the path segment
-          totalInfluenceX += flowDirX * weight;
-          totalInfluenceY += flowDirY * weight;
+        if (distance < minDistance) {
+          minDistance = distance;
+          // Normalize direction
+          closestDirection.x = segmentDx / segmentLength;
+          closestDirection.y = segmentDy / segmentLength;
         }
       }
       
-      if (totalWeight > 0) {
-        totalInfluenceX /= totalWeight;
-        totalInfluenceY /= totalWeight;
-        
-        // Normalize final direction
-        const length = Math.sqrt(totalInfluenceX * totalInfluenceX + totalInfluenceY * totalInfluenceY);
-        if (length > 0) {
-          totalInfluenceX /= length;
-          totalInfluenceY /= length;
-        }
-      }
+      // Apply influence falloff
+      const maxInfluence = cellSize * 8;
+      const influence = minDistance < maxInfluence ? (maxInfluence - minDistance) / maxInfluence : 0;
       
-      result.push(totalInfluenceX);
-      result.push(totalInfluenceY);
+      result.push(closestDirection.x * influence);
+      result.push(closestDirection.y * influence);
     }
   }
   
@@ -94,6 +99,7 @@ function generateFlowFieldJS(pathPoints: number[], gridWidth: number, gridHeight
 }
 
 function generateFlowPathsJS(
+  pathPoints: number[],
   flowField: number[], 
   gridWidth: number, 
   gridHeight: number, 
@@ -101,84 +107,92 @@ function generateFlowPathsJS(
   numPaths: number, 
   pathLength: number
 ): number[] {
-  const paths: number[] = [];
+  rng.setSeed(42); // Use consistent seed for reproducible results
   
-  for (let pathIndex = 0; pathIndex < numPaths; pathIndex++) {
-    // Start particles near areas with flow (not completely random)
-    let x, y;
-    let attempts = 0;
-    do {
-      x = Math.random() * (gridWidth * cellSize);
-      y = Math.random() * (gridHeight * cellSize);
+  const result: number[] = [];
+  const canvasWidth = gridWidth * cellSize;
+  const canvasHeight = gridHeight * cellSize;
+  const lineLength = cellSize * 12; // Fixed line length
+  const stepSize = cellSize * 0.6;
+  const offsetDistance = cellSize * 2; // Distance to offset from original path
+  
+  // Generate multiple lines from points along the original path
+  const numPointsOnPath = Math.floor(pathPoints.length / 2);
+  const pathStep = Math.max(1, Math.floor(numPointsOnPath / numPaths));
+  
+  for (let i = 0; i < numPointsOnPath - 1; i += pathStep) {
+    const idx = i * 2;
+    if (idx + 3 >= pathPoints.length) break;
+    
+    const x1 = pathPoints[idx];
+    const y1 = pathPoints[idx + 1];
+    const x2 = pathPoints[idx + 2];
+    const y2 = pathPoints[idx + 3];
+    
+    // Get direction of path segment
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const segmentLength = Math.sqrt(dx * dx + dy * dy);
+    
+    if (segmentLength < 1) continue;
+    
+    // Normalize direction
+    const dirX = dx / segmentLength;
+    const dirY = dy / segmentLength;
+    
+    // Get perpendicular direction for offset
+    const perpX = -dirY;
+    const perpY = dirX;
+    
+    // Generate lines on both sides of the path
+    for (let side of [-1, 1]) {
+      const offsetX = perpX * offsetDistance * side * (0.8 + 0.4 * rng.random());
+      const offsetY = perpY * offsetDistance * side * (0.8 + 0.4 * rng.random());
       
-      // Check if this position has meaningful flow
-      const gridX = Math.floor(x / cellSize);
-      const gridY = Math.floor(y / cellSize);
+      let x = x1 + offsetX;
+      let y = y1 + offsetY;
+      let traveled = 0;
       
-      if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
-        const fieldIndex = (gridY * gridWidth + gridX) * 2;
-        const flowX = flowField[fieldIndex];
-        const flowY = flowField[fieldIndex + 1];
-        const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
+      // Generate line flowing parallel to path
+      while (traveled < lineLength) {
+        result.push(x, y);
         
-        // Accept this position if it has decent flow or we've tried too many times
-        if (flowMagnitude > 0.1 || attempts > 50) {
+        // Move in the direction of the flow field (which should be parallel to path)
+        const gridX = Math.floor(x / cellSize);
+        const gridY = Math.floor(y / cellSize);
+        
+        if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
+          const fieldIndex = (gridY * gridWidth + gridX) * 2;
+          let flowX = flowField[fieldIndex] || dirX; // Fallback to path direction
+          let flowY = flowField[fieldIndex + 1] || dirY;
+          
+          const flowMag = Math.sqrt(flowX * flowX + flowY * flowY);
+          if (flowMag > 0.01) {
+            flowX /= flowMag;
+            flowY /= flowMag;
+          } else {
+            // Use path direction if no flow
+            flowX = dirX;
+            flowY = dirY;
+          }
+          
+          x += flowX * stepSize;
+          y += flowY * stepSize;
+          traveled += stepSize;
+        } else {
           break;
         }
-      }
-      attempts++;
-    } while (attempts < 100);
-    
-    // Add some velocity for smoother movement
-    let velocityX = 0;
-    let velocityY = 0;
-    const damping = 0.95; // Smooth out sudden direction changes
-    const maxSpeed = cellSize * 0.8; // Maximum step size
-    
-    for (let step = 0; step < pathLength; step++) {
-      paths.push(x, y);
-      
-      // Sample flow field at current position
-      const gridX = Math.floor(x / cellSize);
-      const gridY = Math.floor(y / cellSize);
-      
-      if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
-        const fieldIndex = (gridY * gridWidth + gridX) * 2;
-        const flowX = flowField[fieldIndex];
-        const flowY = flowField[fieldIndex + 1];
         
-        // Only continue if there's meaningful flow
-        const flowMagnitude = Math.sqrt(flowX * flowX + flowY * flowY);
-        if (flowMagnitude < 0.01) {
-          break; // Stop if we're in an area with no flow
-        }
-        
-        // Apply flow direction with momentum
-        velocityX = velocityX * damping + flowX * (1 - damping);
-        velocityY = velocityY * damping + flowY * (1 - damping);
-        
-        // Normalize velocity and apply max speed
-        const speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
-        if (speed > 0) {
-          const normalizedVelX = velocityX / speed;
-          const normalizedVelY = velocityY / speed;
-          const stepSize = Math.min(speed, maxSpeed);
-          
-          x += normalizedVelX * stepSize;
-          y += normalizedVelY * stepSize;
-        }
-      } else {
-        break; // Out of bounds
+        // Stop if out of bounds
+        if (x < 0 || x > canvasWidth || y < 0 || y > canvasHeight) break;
       }
       
-      // Stop if we've moved outside the canvas
-      if (x < 0 || x > gridWidth * cellSize || y < 0 || y > gridHeight * cellSize) {
-        break;
-      }
+      // Add separator for next path (using a marker like -1, -1)
+      result.push(-1, -1);
     }
   }
   
-  return paths;
+  return result;
 }
 
 // Message handler
@@ -196,14 +210,20 @@ self.addEventListener('message', async (event) => {
         const { pathPoints, gridWidth, gridHeight, cellSize } = data;
         let flowField: number[];
         
-        if (wasmModule && wasmModule.exports.generateFlowField) {
-          // Use WASM implementation
+        console.log('Flow field generation - pathPoints:', pathPoints.length, 'grid:', gridWidth, 'x', gridHeight);
+        
+        if (false && wasmModule && wasmModule.exports.generateFlowField) {
+          // Use WASM implementation (temporarily disabled for debugging)
+          console.log('Using WASM for flow field generation');
           const pathArray = new Float64Array(pathPoints);
           const result = wasmModule.exports.generateFlowField(pathArray, gridWidth, gridHeight, cellSize);
           flowField = Array.from(result);
+          console.log('WASM flow field result length:', flowField.length);
         } else {
           // Use JavaScript fallback
+          console.log('Using JS fallback for flow field generation');
           flowField = generateFlowFieldJS(pathPoints, gridWidth, gridHeight, cellSize);
+          console.log('JS flow field result length:', flowField.length);
         }
         
         self.postMessage({ 
@@ -214,17 +234,70 @@ self.addEventListener('message', async (event) => {
         break;
         
       case 'generateFlowPaths':
-        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathLength } = data;
-        let paths: number[];
+        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathLength, pathPoints: originalPath } = data;
+        let paths: number[][];
         
-        if (wasmModule && wasmModule.exports.generateFlowPaths) {
-          // Use WASM implementation
+        if (false && wasmModule && wasmModule.exports.generateFlowPaths) {
+          // Use WASM implementation (temporarily disabled for debugging)
+          console.log('Using WASM for flow paths generation');
           const fieldArray = new Float64Array(field);
           const result = wasmModule.exports.generateFlowPaths(fieldArray, gw, gh, cs, numPaths, pathLength);
-          paths = Array.from(result);
+          
+          console.log('WASM result length:', result.length);
+          
+          // Convert flat array to individual paths
+          // Format: [x1, y1, x2, y2, ...] for each path (fixed length)
+          paths = [];
+          for (let pathIndex = 0; pathIndex < numPaths; pathIndex++) {
+            const path: number[] = [];
+            const startIdx = pathIndex * pathLength * 2;
+            
+            for (let step = 0; step < pathLength; step++) {
+              const idx = startIdx + step * 2;
+              if (idx + 1 < result.length) {
+                const x = result[idx];
+                const y = result[idx + 1];
+                // Only add valid points
+                if (x !== 0 || y !== 0) {
+                  path.push(x, y);
+                }
+              }
+            }
+            
+            if (path.length >= 4) { // At least 2 points
+              paths.push(path);
+            }
+          }
+          
+          console.log('Generated paths count:', paths.length);
         } else {
           // Use JavaScript fallback
-          paths = generateFlowPathsJS(field, gw, gh, cs, numPaths, pathLength);
+          console.log('Using JS fallback for flow paths generation');
+          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, pathLength);
+          
+          // Convert flat array (with -1,-1 separators) to array of paths
+          paths = [];
+          let currentPath: number[] = [];
+          
+          for (let i = 0; i < flatPaths.length; i += 2) {
+            const x = flatPaths[i];
+            const y = flatPaths[i + 1];
+            
+            // Check for separator
+            if (x === -1 && y === -1) {
+              if (currentPath.length >= 4) {
+                paths.push(currentPath);
+              }
+              currentPath = [];
+            } else {
+              currentPath.push(x, y);
+            }
+          }
+          
+          // Add last path if any
+          if (currentPath.length >= 4) {
+            paths.push(currentPath);
+          }
         }
         
         self.postMessage({ 
