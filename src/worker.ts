@@ -115,7 +115,10 @@ function generateFlowPathsJS(
   const canvasHeight = gridHeight * cellSize;
   const lineLength = cellSize * 12; // Fixed line length
   const stepSize = cellSize * 0.6;
-  const offsetDistance = cellSize * flowProximity; // Distance to offset from original path (controlled by proximity)
+  // New proximity logic: make low values hug the path very closely.
+  // Previous formula produced offsets that were too large even at minimum.
+  // Scale down aggressively; flowProximity now directly scales a tiny base distance.
+  const offsetDistance = cellSize * 0.05 * flowProximity; // Much smaller base distance for tight adjacency
   
   // Generate multiple lines from points along the original path
   const numPointsOnPath = Math.floor(pathPoints.length / 2);
@@ -147,8 +150,10 @@ function generateFlowPathsJS(
     
     // Generate lines on both sides of the path
     for (let side of [-1, 1]) {
-      const offsetX = perpX * offsetDistance * side * (0.8 + 0.4 * rng.random());
-      const offsetY = perpY * offsetDistance * side * (0.8 + 0.4 * rng.random());
+      // Reduced jitter multiplier to keep lines closer
+      const jitter = 0.4 + 0.3 * rng.random();
+      const offsetX = perpX * offsetDistance * side * jitter;
+      const offsetY = perpY * offsetDistance * side * jitter;
       
       let x = x1 + offsetX;
       let y = y1 + offsetY;

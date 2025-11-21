@@ -11,8 +11,7 @@ class RobarfApp {
   private autoGenerate = true;
   private liveGeneration = true;
   private isGenerating = false;
-  private generationThrottle = 500; // Generate every 500ms while drawing
-  private lastGenerationTime = 0;
+  private pendingGenerationFrame: number | null = null;
   private flowFieldSettings = {
     gridSize: 20,
     numPaths: 50,
@@ -83,17 +82,18 @@ class RobarfApp {
 
   private handleStrokeInProgress(event: CustomEvent) {
     if (!this.liveGeneration) return;
-    
-    const { points } = event.detail;
-    const now = Date.now();
-    
-    // Throttle generation to avoid overwhelming the system
-    if (now - this.lastGenerationTime < this.generationThrottle) return;
     if (this.isGenerating) return; // Skip if still generating from previous call
     
-    this.lastGenerationTime = now;
+    const { points } = event.detail;
     this.lastStrokeData = { points };
-    this.generateFlowFieldForStroke();
+    
+    // Use RAF to schedule generation on next frame
+    if (this.pendingGenerationFrame === null) {
+      this.pendingGenerationFrame = requestAnimationFrame(() => {
+        this.pendingGenerationFrame = null;
+        this.generateFlowFieldForStroke();
+      });
+    }
   }
 
   private handleStrokeWidthChange(event: CustomEvent) {
@@ -159,7 +159,9 @@ class RobarfApp {
       // Get canvas dimensions
       const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
       const rect = canvas.getBoundingClientRect();
-      const cellSize = Math.min(rect.width, rect.height) / this.flowFieldSettings.gridSize;
+      const cellSizeX = rect.width / this.flowFieldSettings.gridSize;
+      const cellSizeY = rect.height / this.flowFieldSettings.gridSize;
+      const cellSize = Math.min(cellSizeX, cellSizeY);
       
       // Convert points to array
       const pathPoints: number[] = [];
@@ -167,12 +169,15 @@ class RobarfApp {
         pathPoints.push(point.x, point.y);
       });
 
-      // Generate flow field
+      // Generate flow field - use actual canvas dimensions
       this.updateStatus('Computing flow field...');
+        const gridWidth = Math.ceil(rect.width / cellSize);
+        const gridHeight = Math.ceil(rect.height / cellSize);
+      
       const flowField = await this.workerManager.generateFlowField(
         pathPoints, 
-        this.flowFieldSettings.gridSize, 
-        this.flowFieldSettings.gridSize, 
+        gridWidth, 
+        gridHeight, 
         cellSize
       );
 
@@ -180,8 +185,8 @@ class RobarfApp {
       this.updateStatus('Generating streams that flow parallel to your path...');
       const flowPaths = await this.workerManager.generateFlowPaths(
         flowField,
-        this.flowFieldSettings.gridSize,
-        this.flowFieldSettings.gridSize,
+        gridWidth,
+        gridHeight,
         cellSize,
         this.flowFieldSettings.numPaths,
         this.flowFieldSettings.pathLength,
