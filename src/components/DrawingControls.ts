@@ -146,21 +146,21 @@ class DrawingControls extends HTMLElement {
           <div class="range-value" id="grid-size-value">20x20</div>
         </div>
         <div class="form-field">
-          <label for="num-paths">Flowing Particles</label>
+          <label for="num-paths">Flow Streams</label>
           <input type="range" id="num-paths" class="range-input" min="10" max="200" value="50">
-          <div class="range-value" id="num-paths-value">50 particles</div>
+          <div class="range-value" id="num-paths-value">50 streams</div>
         </div>
         <div class="form-field">
-          <label for="flow-strength">Flow Influence</label>
+          <label for="flow-strength">Flow Distance</label>
           <input type="range" id="flow-strength" class="range-input" min="1" max="5" step="0.5" value="3">
           <div class="range-value" id="flow-strength-value">3</div>
         </div>
         <div class="form-field">
-          <label for="path-length">Particle Trail Length</label>
+          <label for="path-length">Stream Length</label>
           <input type="range" id="path-length" class="range-input" min="20" max="300" value="100">
           <div class="range-value" id="path-length-value">100 steps</div>
         </div>
-        <button id="generate-flow-field" type="button">Release Particles</button>
+        <button id="generate-flow-field" type="button">Generate Flow</button>
       </div>
       
       <div class="control-group">
@@ -172,7 +172,7 @@ class DrawingControls extends HTMLElement {
       </div>
       
       <div class="status" id="status">
-        Ready to draw. Draw flow directions on the canvas, then release particles to see them flow.
+        Draw a path, then generate flow streams that run parallel to your drawing.
       </div>
     `;
   }
@@ -204,7 +204,7 @@ class DrawingControls extends HTMLElement {
     });
 
     numPaths?.addEventListener('input', () => {
-      if (numPathsValue) numPathsValue.textContent = `${numPaths.value} particles`;
+      if (numPathsValue) numPathsValue.textContent = `${numPaths.value} streams`;
     });
 
     pathLength?.addEventListener('input', () => {
@@ -267,7 +267,7 @@ class DrawingControls extends HTMLElement {
     const generateBtn = this.shadowRoot?.getElementById('generate-flow-field') as HTMLButtonElement;
     if (generateBtn) {
       generateBtn.disabled = isGenerating;
-      generateBtn.textContent = isGenerating ? 'Releasing...' : 'Release Particles';
+      generateBtn.textContent = isGenerating ? 'Generating...' : 'Generate Flow';
     }
   }
 }
