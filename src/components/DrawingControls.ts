@@ -140,6 +140,11 @@ class DrawingControls extends HTMLElement {
           <input type="color" id="flow-stroke-color" value="#000000">
         </div>
         <div class="form-field">
+          <label for="color-randomness">Color Randomness</label>
+          <input type="range" id="color-randomness" class="range-input" min="0" max="100" value="0">
+          <div class="range-value" id="color-randomness-value">0%</div>
+        </div>
+        <div class="form-field">
           <label>
             <input type="checkbox" id="show-grid"> Show Grid
           </label>
@@ -206,6 +211,8 @@ class DrawingControls extends HTMLElement {
     const flowStrengthValue = this.shadowRoot.getElementById('flow-strength-value');
     const flowProximity = this.shadowRoot.getElementById('flow-proximity') as HTMLInputElement;
     const flowProximityValue = this.shadowRoot.getElementById('flow-proximity-value');
+    const colorRandomness = this.shadowRoot.getElementById('color-randomness') as HTMLInputElement;
+    const colorRandomnessValue = this.shadowRoot.getElementById('color-randomness-value');
 
     strokeWidth?.addEventListener('input', () => {
       if (strokeWidthValue) strokeWidthValue.textContent = `${strokeWidth.value}px`;
@@ -232,6 +239,13 @@ class DrawingControls extends HTMLElement {
 
     flowProximity?.addEventListener('input', () => {
       if (flowProximityValue) flowProximityValue.textContent = `${flowProximity.value}x`;
+    });
+
+    colorRandomness?.addEventListener('input', () => {
+      if (colorRandomnessValue) colorRandomnessValue.textContent = `${colorRandomness.value}%`;
+      this.dispatchEvent(new CustomEvent('color-randomness-change', {
+        detail: { value: parseInt(colorRandomness.value) }
+      }));
     });
 
     // Drawing mode change

@@ -12,6 +12,7 @@ export class DrawingManager {
   private strokeGroups: SVGGElement[] = [];
   private strokeWidth = 2;
   private flowStrokeColor = '#000000';
+  private colorRandomness = 0;
   private drawingMode: 'draw' | 'erase' = 'draw';
   private lastDrawTime = 0;
   private drawingThrottle = 16; // ~60fps
@@ -313,6 +314,26 @@ export class DrawingManager {
     this.flowStrokeColor = color;
   }
 
+  public setColorRandomness(randomness: number) {
+    this.colorRandomness = randomness;
+  }
+
+  private randomizeColor(baseColor: string, randomness: number): string {
+    if (randomness === 0) return baseColor;
+
+    const hex = baseColor.replace('#', '');
+    const r = parseInt(hex.substr(0, 2), 16);
+    const g = parseInt(hex.substr(2, 2), 16);
+    const b = parseInt(hex.substr(4, 2), 16);
+
+    const variance = (randomness / 100) * 255;
+    const newR = Math.max(0, Math.min(255, r + (Math.random() - 0.5) * variance));
+    const newG = Math.max(0, Math.min(255, g + (Math.random() - 0.5) * variance));
+    const newB = Math.max(0, Math.min(255, b + (Math.random() - 0.5) * variance));
+
+    return `#${Math.round(newR).toString(16).padStart(2, '0')}${Math.round(newG).toString(16).padStart(2, '0')}${Math.round(newB).toString(16).padStart(2, '0')}`;
+  }
+
   public setDrawingMode(mode: 'draw' | 'erase') {
     this.drawingMode = mode;
     this.svg.style.cursor = mode === 'erase' ? 'crosshair' : 'default';
@@ -336,7 +357,8 @@ export class DrawingManager {
       
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.classList.add('generated-stroke');
-      path.setAttribute('stroke', this.flowStrokeColor);
+      const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
+      path.setAttribute('stroke', strokeColor);
       
       // Create smooth curved path using quadratic curves
       let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;

@@ -46,6 +46,7 @@ class RobarfApp {
     this.controls.addEventListener('toggle-grid', this.handleToggleGrid.bind(this) as EventListener);
     this.controls.addEventListener('background-color-change', this.handleBackgroundColorChange.bind(this) as EventListener);
     this.controls.addEventListener('flow-stroke-color-change', this.handleFlowStrokeColorChange.bind(this) as EventListener);
+    this.controls.addEventListener('color-randomness-change', this.handleColorRandomnessChange.bind(this) as EventListener);
     this.controls.addEventListener('generate-flow-field', this.handleGenerateFlowField.bind(this) as unknown as EventListener);
     this.controls.addEventListener('clear-canvas', this.handleClearCanvas.bind(this) as EventListener);
     this.controls.addEventListener('export-svg', this.handleExportSvg.bind(this) as EventListener);
@@ -88,6 +89,11 @@ class RobarfApp {
   private handleFlowStrokeColorChange(event: CustomEvent) {
     const { color } = event.detail;
     this.drawingManager.setFlowStrokeColor(color);
+  }
+
+  private handleColorRandomnessChange(event: CustomEvent) {
+    const { value } = event.detail;
+    this.drawingManager.setColorRandomness(value);
   }
 
   private async handleGenerateFlowField(event: CustomEvent) {
