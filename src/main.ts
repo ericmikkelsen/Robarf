@@ -8,6 +8,14 @@ class RobarfApp {
   private workerManager: WorkerManager;
   private controls: HTMLElement;
   private lastStrokeData: { points: { x: number; y: number }[] } | null = null;
+  private autoGenerate = true;
+  private flowFieldSettings = {
+    gridSize: 20,
+    numPaths: 50,
+    pathLength: 100,
+    flowStrength: 3,
+    flowProximity: 2
+  };
 
   constructor() {
     const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
@@ -59,7 +67,13 @@ class RobarfApp {
   private handleStrokeCompleted(event: CustomEvent) {
     const { points } = event.detail;
     this.lastStrokeData = { points };
-    this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see streams running parallel to your path.`);
+    
+    if (this.autoGenerate) {
+      // Automatically generate flow field
+      this.generateFlowFieldForStroke();
+    } else {
+      this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see streams running parallel to your path.`);
+    }
   }
 
   private handleStrokeWidthChange(event: CustomEvent) {
@@ -104,7 +118,14 @@ class RobarfApp {
 
   private async handleGenerateFlowField(event: CustomEvent) {
     const { gridSize, numPaths, pathLength, flowStrength, flowProximity } = event.detail;
+    
+    // Save settings for auto-generation
+    this.flowFieldSettings = { gridSize, numPaths, pathLength, flowStrength, flowProximity };
+    
+    await this.generateFlowFieldForStroke();
+  }
 
+  private async generateFlowFieldForStroke() {
     if (!this.lastStrokeData) {
       this.updateStatus('Draw a path first, then generate parallel flow streams.');
       return;
@@ -117,7 +138,7 @@ class RobarfApp {
       // Get canvas dimensions
       const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
       const rect = canvas.getBoundingClientRect();
-      const cellSize = Math.min(rect.width, rect.height) / gridSize;
+      const cellSize = Math.min(rect.width, rect.height) / this.flowFieldSettings.gridSize;
       
       // Convert points to array
       const pathPoints: number[] = [];
@@ -129,8 +150,8 @@ class RobarfApp {
       this.updateStatus('Computing flow field...');
       const flowField = await this.workerManager.generateFlowField(
         pathPoints, 
-        gridSize, 
-        gridSize, 
+        this.flowFieldSettings.gridSize, 
+        this.flowFieldSettings.gridSize, 
         cellSize
       );
 
@@ -138,16 +159,15 @@ class RobarfApp {
       this.updateStatus('Generating streams that flow parallel to your path...');
       const flowPaths = await this.workerManager.generateFlowPaths(
         flowField,
-        gridSize,
-        gridSize,
+        this.flowFieldSettings.gridSize,
+        this.flowFieldSettings.gridSize,
         cellSize,
-        numPaths,
-        pathLength,
-        pathPoints, // Pass original path points
-        flowProximity // How close lines stay to path
+        this.flowFieldSettings.numPaths,
+        this.flowFieldSettings.pathLength,
+        pathPoints,
+        this.flowFieldSettings.flowProximity
       );
 
-      // flowPaths is already an array of paths from the worker
       const paths = flowPaths;
 
       // Add paths to the most recent stroke group
@@ -155,7 +175,7 @@ class RobarfApp {
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
         this.drawingManager.addGeneratedPaths(lastGroup, paths);
-        this.updateStatus(`Generated ${paths.length} flow streams running parallel to your path!`);
+        this.updateStatus(`Generated ${paths.length} flow streams!`);
       } else {
         this.updateStatus('No stroke group available for generated paths.');
       }
@@ -167,6 +187,7 @@ class RobarfApp {
       this.setGenerating(false);
     }
   }
+
 
   private handleClearCanvas() {
     this.drawingManager.clearCanvas();
