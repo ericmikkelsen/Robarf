@@ -97,6 +97,18 @@ public/
 - **Feature Branches**: Create new branch for each feature (`feat/tool-name`)
 - **Semantic Commits**: Use conventional commit format
 - **Component Isolation**: Separate commits for each architectural layer
+- **Testing Protocol**: All changes should be tested and verified before committing
+
+### AI Development Protocol
+When working with AI assistants on this project:
+1. **Test First**: Always test functionality in the browser before committing
+2. **Verify Behavior**: Confirm that new features work as expected across different scenarios
+3. **Visual Validation**: Check that UI changes render correctly on both desktop and mobile
+4. **Performance Check**: Ensure new algorithms don't cause performance regression
+5. **Incremental Changes**: Make small, testable changes rather than large refactors
+6. **Documentation**: Update this README when adding new features or changing architecture
+
+**Important**: AI should implement features but human verification is required before git commits. This ensures code quality and prevents accumulation of untested changes.
 
 ### Build Process
 ```bash
