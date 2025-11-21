@@ -18,6 +18,7 @@ export class DrawingManager {
   private lastDrawTime = 0;
   private drawingThrottle = 16; // ~60fps
   private showGrid = false;
+  private strokeCounter = 0;
 
   constructor(svgElement: SVGSVGElement) {
     this.svg = svgElement;
@@ -185,6 +186,7 @@ export class DrawingManager {
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.classList.add('stroke-group');
     group.style.filter = 'url(#drop-shadow)';
+    group.dataset.strokeId = (this.strokeCounter++).toString();
     this.drawingLayer.appendChild(group);
     this.strokeGroups.push(group);
 
@@ -355,6 +357,35 @@ export class DrawingManager {
     return `#${Math.round(newR).toString(16).padStart(2, '0')}${Math.round(newG).toString(16).padStart(2, '0')}${Math.round(newB).toString(16).padStart(2, '0')}`;
   }
 
+  private randomizeColorSeeded(baseColor: string, randomness: number, seed: number): string {
+    if (randomness === 0) return baseColor;
+
+    if (randomness === 100) {
+      // At 100%, generate completely random colors
+      const newR = Math.floor(seed * 255);
+      const newG = Math.floor((seed * 1.618) % 1 * 255); // Use golden ratio for variation
+      const newB = Math.floor((seed * 2.414) % 1 * 255); // Use another irrational for variation
+      return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
+    }
+
+    const hex = baseColor.replace('#', '');
+    const r = parseInt(hex.substr(0, 2), 16);
+    const g = parseInt(hex.substr(2, 2), 16);
+    const b = parseInt(hex.substr(4, 2), 16);
+
+    // Interpolate between base color and random color based on randomness
+    const randomR = Math.floor(seed * 255);
+    const randomG = Math.floor((seed * 1.618) % 1 * 255);
+    const randomB = Math.floor((seed * 2.414) % 1 * 255);
+    
+    const factor = randomness / 100;
+    const newR = Math.round(r * (1 - factor) + randomR * factor);
+    const newG = Math.round(g * (1 - factor) + randomG * factor);
+    const newB = Math.round(b * (1 - factor) + randomB * factor);
+
+    return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
+  }
+
   public setDrawingMode(mode: 'draw' | 'erase') {
     this.drawingMode = mode;
     this.svg.style.cursor = mode === 'erase' ? 'crosshair' : 'default';
@@ -378,7 +409,7 @@ export class DrawingManager {
     generatedPaths.forEach(path => path.remove());
   }
 
-  public addGeneratedPaths(group: SVGGElement, paths: number[][], shouldUpdateColors: boolean = true) {
+  public addGeneratedPaths(group: SVGGElement, paths: number[][], pathDistance: number = 0) {
     const existingPaths = Array.from(group.querySelectorAll('.generated-stroke')) as SVGPathElement[];
     
     paths.forEach((pathPoints, index) => {
@@ -403,15 +434,22 @@ export class DrawingManager {
         group.appendChild(path);
       }
       
-      // Only update colors if requested (for throttling) or if it's a new path
-      if (shouldUpdateColors || isNewPath) {
-        const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
-        path.setAttribute('stroke', strokeColor);
-        
-        const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
-        const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
-        path.setAttribute('stroke-width', randomizedWidth.toString());
-      }
+      // Use pathDistance divided by 12 pixels to create color/width steps
+      // This will change color/width every ~12 pixels of drawing
+      const strokeId = parseInt(group.dataset.strokeId || '0', 10);
+      const distanceStep = Math.floor(pathDistance / 12);
+      // Multiply index by a larger prime to create more variation between paths
+      const seed = (strokeId * 1000) + distanceStep + (index * 173);
+      const pseudoRandom = (seed * 9301 + 49297) % 233280 / 233280; // Simple deterministic pseudo-random
+      
+      const strokeColor = this.randomizeColorSeeded(this.flowStrokeColor, this.colorRandomness, pseudoRandom);
+      path.setAttribute('stroke', strokeColor);
+      
+      // Use different seed for width variation
+      const widthSeed = ((seed + 12345) * 7919 + 19937) % 233280 / 233280;
+      const randomFactor = 1 + (widthSeed - 0.5) * (this.strokeRandomness / 100) * 4;
+      const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
+      path.setAttribute('stroke-width', randomizedWidth.toString());
       
       // Always update path data
       // Create smooth continuous path using quadratic curves

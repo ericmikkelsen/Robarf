@@ -12,7 +12,6 @@ class RobarfApp {
   private liveGeneration = true;
   private isGenerating = false;
   private pendingGenerationFrame: number | null = null;
-  private liveGenerationFrameCount = 0;
   private flowFieldSettings = {
     gridSize: 20,
     numPaths: 10,
@@ -73,13 +72,14 @@ class RobarfApp {
     const { points } = event.detail;
     this.lastStrokeData = { points };
     
-    // Reset frame counter when stroke completes
-    this.liveGenerationFrameCount = 0;
+    // Cancel any pending live generation
+    if (this.pendingGenerationFrame !== null) {
+      cancelAnimationFrame(this.pendingGenerationFrame);
+      this.pendingGenerationFrame = null;
+    }
     
-    if (this.autoGenerate) {
-      // Automatically generate flow field
-      this.generateFlowFieldForStroke();
-    } else {
+    // Don't generate on completion - the last live generation already has the final state
+    if (!this.autoGenerate) {
       this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see paths running parallel to your path.`);
     }
   }
@@ -90,9 +90,6 @@ class RobarfApp {
     
     const { points } = event.detail;
     this.lastStrokeData = { points };
-    
-    // Increment frame counter for throttling color updates
-    this.liveGenerationFrameCount++;
     
     // Use RAF to schedule generation on next frame
     if (this.pendingGenerationFrame === null) {
@@ -170,10 +167,17 @@ class RobarfApp {
       const cellSizeY = rect.height / this.flowFieldSettings.gridSize;
       const cellSize = Math.min(cellSizeX, cellSizeY);
       
-      // Convert points to array
+      // Convert points to array and calculate cumulative distance
       const pathPoints: number[] = [];
-      this.lastStrokeData.points.forEach(point => {
+      let cumulativeDistance = 0;
+      this.lastStrokeData.points.forEach((point, index) => {
         pathPoints.push(point.x, point.y);
+        if (index > 0) {
+          const prev = this.lastStrokeData!.points[index - 1];
+          const dx = point.x - prev.x;
+          const dy = point.y - prev.y;
+          cumulativeDistance += Math.sqrt(dx * dx + dy * dy);
+        }
       });
 
       // Generate flow field - use actual canvas dimensions
@@ -208,9 +212,8 @@ class RobarfApp {
       console.log('Received', paths.length, 'paths from worker, adding to stroke group');
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
-        // Update paths, only update colors every 10th frame for smooth transitions
-        const shouldUpdateColors = this.liveGenerationFrameCount % 10 === 0;
-        this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors);
+        // Pass cumulative distance to determine color/width variations
+        this.drawingManager.addGeneratedPaths(lastGroup, paths, cumulativeDistance);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {
         this.updateStatus('No stroke group available for generated paths.');
