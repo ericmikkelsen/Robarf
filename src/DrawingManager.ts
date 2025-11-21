@@ -13,6 +13,7 @@ export class DrawingManager {
   private strokeWidth = 2;
   private flowStrokeColor = '#000000';
   private colorRandomness = 0;
+  private strokeRandomness = 0;
   private drawingMode: 'draw' | 'erase' = 'draw';
   private lastDrawTime = 0;
   private drawingThrottle = 16; // ~60fps
@@ -321,6 +322,10 @@ export class DrawingManager {
     this.colorRandomness = randomness;
   }
 
+  public setStrokeRandomness(randomness: number) {
+    this.strokeRandomness = randomness;
+  }
+
   private randomizeColor(baseColor: string, randomness: number): string {
     if (randomness === 0) return baseColor;
 
@@ -362,7 +367,11 @@ export class DrawingManager {
       path.classList.add('generated-stroke');
       const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
       path.setAttribute('stroke', strokeColor);
-      path.setAttribute('stroke-width', this.strokeWidth.toString());
+      
+      // Apply stroke width with randomness
+      const variance = (this.strokeRandomness / 100) * this.strokeWidth;
+      const randomizedWidth = Math.max(0.5, this.strokeWidth + (Math.random() - 0.5) * variance * 2);
+      path.setAttribute('stroke-width', randomizedWidth.toString());
       path.setAttribute('vector-effect', 'non-scaling-stroke');
       
       // Create smooth curved path using quadratic curves
