@@ -326,7 +326,7 @@ export class DrawingManager {
   }
 
   public addGeneratedPaths(group: SVGGElement, paths: number[][]) {
-    paths.forEach((pathPoints, index) => {
+    paths.forEach((pathPoints) => {
       if (pathPoints.length < 4) return; // Need at least 2 points (x,y pairs)
       
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -368,9 +368,6 @@ export class DrawingManager {
       const strokeWidth = 0.5 + Math.random() * 0.5;
       path.style.opacity = opacity.toString();
       path.style.strokeWidth = strokeWidth.toString();
-      
-      // Stagger the animation timing
-      path.style.animationDelay = `${index * 0.05}s`;
       
       group.appendChild(path);
     });
