@@ -164,9 +164,9 @@ class DrawingControls extends HTMLElement {
           <div class="range-value" id="grid-size-value">20x20</div>
         </div>
         <div class="form-field">
-          <label for="num-paths">Flow Streams</label>
+          <label for="num-paths">Flow Paths</label>
           <input type="range" id="num-paths" class="range-input" min="10" max="200" value="50">
-          <div class="range-value" id="num-paths-value">50 streams</div>
+          <div class="range-value" id="num-paths-value">50 paths</div>
         </div>
         <div class="form-field">
           <label for="flow-strength">Flow Distance</label>
@@ -195,7 +195,7 @@ class DrawingControls extends HTMLElement {
       </div>
       
       <div class="status" id="status">
-        Draw a path, then generate flow streams that run parallel to your drawing.
+        Draw a path, then generate flow paths that run parallel to your drawing.
       </div>
     `;
   }
@@ -233,7 +233,7 @@ class DrawingControls extends HTMLElement {
     });
 
     numPaths?.addEventListener('input', () => {
-      if (numPathsValue) numPathsValue.textContent = `${numPaths.value} streams`;
+      if (numPathsValue) numPathsValue.textContent = `${numPaths.value} paths`;
     });
 
     pathLength?.addEventListener('input', () => {

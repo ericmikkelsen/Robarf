@@ -76,7 +76,7 @@ class RobarfApp {
       // Automatically generate flow field
       this.generateFlowFieldForStroke();
     } else {
-      this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see streams running parallel to your path.`);
+      this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see paths running parallel to your path.`);
     }
   }
 
@@ -147,7 +147,7 @@ class RobarfApp {
 
   private async generateFlowFieldForStroke() {
     if (!this.lastStrokeData) {
-      this.updateStatus('Draw a path first, then generate parallel flow streams.');
+      this.updateStatus('Draw a path first, then generate parallel flow paths.');
       return;
     }
 
@@ -182,7 +182,7 @@ class RobarfApp {
       );
 
       // Generate flow paths
-      this.updateStatus('Generating streams that flow parallel to your path...');
+      this.updateStatus('Generating paths that run parallel to your path...');
       const flowPaths = await this.workerManager.generateFlowPaths(
         flowField,
         gridWidth,
@@ -201,7 +201,7 @@ class RobarfApp {
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
         this.drawingManager.addGeneratedPaths(lastGroup, paths);
-        this.updateStatus(`Generated ${paths.length} flow streams!`);
+        this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {
         this.updateStatus('No stroke group available for generated paths.');
       }

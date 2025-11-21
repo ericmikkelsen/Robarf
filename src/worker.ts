@@ -108,96 +108,57 @@ function generateFlowPathsJS(
   pathLength: number,
   flowProximity: number
 ): number[] {
-  rng.setSeed(42); // Use consistent seed for reproducible results
-  
+  rng.setSeed(42); // deterministic jitter
+
   const result: number[] = [];
-  const canvasWidth = gridWidth * cellSize;
-  const canvasHeight = gridHeight * cellSize;
-  const lineLength = cellSize * 12; // Fixed line length
-  const stepSize = cellSize * 0.6;
-  // New proximity logic: make low values hug the path very closely.
-  // Previous formula produced offsets that were too large even at minimum.
-  // Scale down aggressively; flowProximity now directly scales a tiny base distance.
-  const offsetDistance = cellSize * 0.05 * flowProximity; // Much smaller base distance for tight adjacency
-  
-  // Generate multiple lines from points along the original path
-  const numPointsOnPath = Math.floor(pathPoints.length / 2);
-  const pathStep = Math.max(1, Math.floor(numPointsOnPath / numPaths));
-  
-  for (let i = 0; i < numPointsOnPath - 1; i += pathStep) {
-    const idx = i * 2;
-    if (idx + 3 >= pathPoints.length) break;
-    
-    const x1 = pathPoints[idx];
-    const y1 = pathPoints[idx + 1];
-    const x2 = pathPoints[idx + 2];
-    const y2 = pathPoints[idx + 3];
-    
-    // Get direction of path segment
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const segmentLength = Math.sqrt(dx * dx + dy * dy);
-    
-    if (segmentLength < 1) continue;
-    
-    // Normalize direction
-    const dirX = dx / segmentLength;
-    const dirY = dy / segmentLength;
-    
-    // Get perpendicular direction for offset
-    const perpX = -dirY;
-    const perpY = dirX;
-    
-    // Generate lines on both sides of the path
-    for (let side of [-1, 1]) {
-      // Reduced jitter multiplier to keep lines closer
-      const jitter = 0.4 + 0.3 * rng.random();
-      const offsetX = perpX * offsetDistance * side * jitter;
-      const offsetY = perpY * offsetDistance * side * jitter;
-      
-      let x = x1 + offsetX;
-      let y = y1 + offsetY;
-      let traveled = 0;
-      
-      // Generate line flowing parallel to path
-      while (traveled < lineLength) {
-        result.push(x, y);
-        
-        // Move in the direction of the flow field (which should be parallel to path)
-        const gridX = Math.floor(x / cellSize);
-        const gridY = Math.floor(y / cellSize);
-        
-        if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
-          const fieldIndex = (gridY * gridWidth + gridX) * 2;
-          let flowX = flowField[fieldIndex] || dirX; // Fallback to path direction
-          let flowY = flowField[fieldIndex + 1] || dirY;
-          
-          const flowMag = Math.sqrt(flowX * flowX + flowY * flowY);
-          if (flowMag > 0.01) {
-            flowX /= flowMag;
-            flowY /= flowMag;
-          } else {
-            // Use path direction if no flow
-            flowX = dirX;
-            flowY = dirY;
-          }
-          
-          x += flowX * stepSize;
-          y += flowY * stepSize;
-          traveled += stepSize;
-        } else {
-          break;
-        }
-        
-        // Stop if out of bounds
-        if (x < 0 || x > canvasWidth || y < 0 || y > canvasHeight) break;
+  const numPoints = pathPoints.length / 2;
+  if (numPoints < 2) return result;
+
+  // Build array of direction + perpendicular for each point (smoothed)
+  const dirs: {dx: number; dy: number; px: number; py: number}[] = [];
+  for (let i = 0; i < numPoints; i++) {
+    const ixPrev = Math.max(0, i - 1) * 2;
+    const ixNext = Math.min(numPoints - 1, i + 1) * 2;
+    const xPrev = pathPoints[ixPrev];
+    const yPrev = pathPoints[ixPrev + 1];
+    const xNext = pathPoints[ixNext];
+    const yNext = pathPoints[ixNext + 1];
+    let dx = xNext - xPrev;
+    let dy = yNext - yPrev;
+    const len = Math.sqrt(dx*dx + dy*dy) || 1;
+    dx /= len; dy /= len;
+    // Perpendicular
+    const px = -dy;
+    const py = dx;
+    dirs.push({dx, dy, px, py});
+  }
+
+  // Determine how many offset paths per side.
+  // We treat numPaths as total desired; half each side.
+  const pathsPerSide = Math.max(1, Math.floor(numPaths / 2));
+  const baseSpacing = cellSize * 0.05 * flowProximity; // very close base
+
+  // For each side (-1, +1)
+  for (const side of [-1, 1]) {
+    for (let s = 1; s <= pathsPerSide; s++) {
+      // distance grows linearly with s; allow mild nonlinear spread
+      const dist = baseSpacing * s * (1 + 0.15 * s);
+      for (let i = 0; i < numPoints; i++) {
+        const ix = i * 2;
+        const x = pathPoints[ix];
+        const y = pathPoints[ix + 1];
+        const {px, py} = dirs[i];
+        // small jitter scaled by dist so closer lines jitter less
+        const jitter = dist * 0.15 * (rng.random() - 0.5);
+        const ox = x + (px * dist + jitter * px) * side;
+        const oy = y + (py * dist + jitter * py) * side;
+        result.push(ox, oy);
       }
-      
-      // Add separator for next path (using a marker like -1, -1)
+      // separator
       result.push(-1, -1);
     }
   }
-  
+
   return result;
 }
 
