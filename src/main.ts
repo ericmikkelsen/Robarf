@@ -115,21 +115,12 @@ class RobarfApp {
         gridSize,
         cellSize,
         numPaths,
-        pathLength
+        pathLength,
+        pathPoints // Pass original path points
       );
 
-      // Convert flat array to path arrays
-      const paths: number[][] = [];
-      for (let i = 0; i < numPaths; i++) {
-        const pathStart = i * pathLength * 2;
-        const pathEnd = pathStart + pathLength * 2;
-        const path = flowPaths.slice(pathStart, pathEnd);
-        
-        // Filter out paths with not enough points
-        if (path.length >= 4) { // At least 2 points
-          paths.push(path);
-        }
-      }
+      // flowPaths is already an array of paths from the worker
+      const paths = flowPaths;
 
       // Add paths to the most recent stroke group
       const strokeGroups = this.drawingManager.getStrokeGroups();

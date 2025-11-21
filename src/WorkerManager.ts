@@ -67,20 +67,22 @@ export class WorkerManager {
   }
 
   async generateFlowPaths(
-    flowField: number[], 
-    gridWidth: number, 
-    gridHeight: number, 
-    cellSize: number, 
-    numPaths: number, 
-    pathLength: number
-  ): Promise<number[]> {
+    flowField: number[],
+    gridWidth: number,
+    gridHeight: number,
+    cellSize: number,
+    numPaths: number,
+    pathLength: number,
+    pathPoints: number[]
+  ): Promise<number[][]> {
     return this.sendMessage<number[]>('generateFlowPaths', {
       flowField,
       gridWidth,
       gridHeight,
       cellSize,
       numPaths,
-      pathLength
+      pathLength,
+      pathPoints
     });
   }
 
