@@ -1,27 +1,122 @@
-# Robarf is a generative svg art tool
+# Robarf - Generative SVG Art Tool
 
-Robarf is an web page that let's you draw on an svg and use generative tools as your paint brushes.
+Robarf is a web application that allows users to draw on an SVG canvas and use generative algorithms as paint brushes to create flowing, organic artwork.
 
-## Architecture
-First principle, write as little as possible. use the least amount of js and wasm as possible.
+## Architecture Overview
 
-I want to use assembly script where possible to do faster computations of svg output. This is a vite project with an assembly script web worker.
+**Core Principle**: Minimal footprint - use the least amount of JavaScript and WebAssembly possible while maintaining performance.
 
-We don't want do freeze up the main thread, so all computational work should be done in a web worker.
+### Technology Stack
+- **Build System**: Vite with TypeScript
+- **Computation**: AssemblyScript compiled to WebAssembly for performance-critical algorithms
+- **Threading**: Web Workers to prevent main thread blocking
+- **UI**: Native Web Components with Shadow DOM
+- **Graphics**: SVG with programmatic path generation
 
-### Build process
-We're gonna use vite as our build process.
+### Project Structure
+```
+src/
+├── main.ts                    # Application entry point and orchestration
+├── DrawingManager.ts          # SVG drawing, path management, touch/mouse events
+├── WorkerManager.ts           # Web Worker communication layer
+├── worker.ts                  # Web Worker with WASM loading and JS fallbacks
+└── components/
+    └── DrawingControls.ts     # Web Component for tool controls
+assembly/
+└── index.ts                   # AssemblyScript algorithms (flow fields, etc.)
+public/
+└── optimized.wasm             # Compiled WASM (generated)
+```
 
-### Front end
-Web components should be used for interactivity. With valid inputs with labels etc
+## Core Features
 
-### Form factor
-This shoudl work on a phone as well as it works on a desktop. I'm going to favor scrolling to controls over pushing buttons unless totally necessary.
+### Drawing System
+- **SVG Canvas**: Responsive drawing area with proper coordinate transformation
+- **Human-Guided Strokes**: Each user stroke creates an SVG `<g>` element where:
+  - First `<path>` = human-drawn stroke
+  - Subsequent `<path>` elements = algorithm-generated strokes
+- **Multi-Modal Input**: Touch and mouse support with smooth path interpolation
+- **Drawing Modes**: Draw and erase with configurable stroke width
 
-## Human guided strokes
-Each human made stroke should be in a group where the first path is the human defined path, and the following paths are the software generated paths. 
+### Generative Tools
 
-## Tools
+#### Flow Fields
+- **Input**: User-drawn path points
+- **Algorithm**: Generates perpendicular flow vectors from path influence
+- **Output**: Flowing paths that follow the generated field
+- **Parameters**: 
+  - Grid resolution (affects field granularity)
+  - Number of generated paths
+  - Path length (steps in flow field)
 
-### drawn flow fields
-Create flow fields based on drawing on the canvas.
+### UI Components
+
+#### DrawingControls Web Component
+- **Shadow DOM**: Encapsulated styling and behavior
+- **Form Controls**: Semantic HTML with proper labels for accessibility
+- **Real-time Feedback**: Range inputs show current values
+- **Mobile-First**: Scrollable panel design optimized for touch interfaces
+- **Event System**: Custom events for component communication
+
+### Performance Architecture
+
+#### Web Worker Pipeline
+1. Main thread handles UI and drawing
+2. Worker receives computation requests with path data
+3. WASM modules process algorithms (with JS fallbacks)
+4. Results returned as path arrays for SVG rendering
+
+#### AssemblyScript Modules
+- **Vector2 Class**: 2D vector operations (add, multiply, normalize)
+- **generateFlowField()**: Creates flow field from path influence
+- **generateFlowPaths()**: Traces paths through flow field
+- **Typed Arrays**: Efficient data transfer between JS and WASM
+
+## Development Guidelines
+
+### Code Organization
+- **Single Responsibility**: Each class handles one concern
+- **Event-Driven**: Components communicate via CustomEvents
+- **Type Safety**: Full TypeScript coverage with strict mode
+- **Error Handling**: Graceful fallbacks for WASM unavailability
+
+### Adding New Generative Tools
+1. **AssemblyScript**: Implement algorithm in `assembly/index.ts`
+2. **Worker**: Add message handler in `src/worker.ts`
+3. **WorkerManager**: Add method for new computation
+4. **Controls**: Add UI controls in DrawingControls component
+5. **Integration**: Wire up in `src/main.ts`
+
+### Mobile Considerations
+- **Touch Events**: Prevent default to avoid scrolling conflicts
+- **Responsive Design**: Flex layout adapts to screen orientation
+- **Scrollable Controls**: Avoid modal dialogs, prefer scrolling panels
+- **Performance**: Throttle drawing events for smooth interaction
+
+### Git Workflow
+- **Feature Branches**: Create new branch for each feature (`feat/tool-name`)
+- **Semantic Commits**: Use conventional commit format
+- **Component Isolation**: Separate commits for each architectural layer
+
+### Build Process
+```bash
+npm run dev     # Development server with HMR
+npm run build   # Production build with WASM compilation
+npm run asbuild # Compile AssemblyScript to WASM
+```
+
+## Current Implementation Status
+
+✅ **Core Drawing System**: SVG canvas with touch/mouse support  
+✅ **Web Components**: DrawingControls with proper form semantics  
+✅ **Web Worker**: Computation threading with WASM integration  
+✅ **Flow Field Tool**: Generate flowing paths from user drawings  
+✅ **Mobile Support**: Responsive design with touch optimization  
+✅ **Export**: SVG download functionality
+
+## Future Tool Ideas
+- **Particle Systems**: Physics-based generative effects
+- **L-Systems**: Fractal growth patterns from stroke seeds  
+- **Noise Fields**: Perlin/Simplex noise-driven distortions
+- **Stroke Analysis**: Detect shapes and apply style transfers
+- **Collaborative**: Real-time multi-user drawing sessions 
