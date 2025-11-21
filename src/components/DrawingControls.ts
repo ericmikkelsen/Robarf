@@ -1,0 +1,239 @@
+// Drawing Controls Web Component
+class DrawingControls extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() {
+    this.render();
+    this.setupEventListeners();
+  }
+
+  render() {
+    if (!this.shadowRoot) return;
+    
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          font-family: inherit;
+        }
+        
+        .control-group {
+          margin-bottom: 1.5rem;
+        }
+        
+        .control-group h3 {
+          margin-bottom: 0.5rem;
+          color: #333;
+          font-size: 0.9rem;
+          font-weight: 600;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+        }
+        
+        .form-field {
+          margin-bottom: 1rem;
+        }
+        
+        label {
+          display: block;
+          margin-bottom: 0.25rem;
+          font-size: 0.85rem;
+          color: #555;
+          font-weight: 500;
+        }
+        
+        input, select, button {
+          width: 100%;
+          padding: 0.5rem;
+          border: 1px solid #ddd;
+          border-radius: 4px;
+          font-size: 0.85rem;
+          font-family: inherit;
+        }
+        
+        input:focus, select:focus {
+          outline: none;
+          border-color: #007acc;
+          box-shadow: 0 0 0 2px rgba(0, 122, 204, 0.1);
+        }
+        
+        button {
+          background: #007acc;
+          color: white;
+          border: none;
+          cursor: pointer;
+          font-weight: 500;
+          transition: background-color 0.2s;
+        }
+        
+        button:hover {
+          background: #005a9e;
+        }
+        
+        button:disabled {
+          background: #ccc;
+          cursor: not-allowed;
+        }
+        
+        .button-group {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 0.5rem;
+          margin-top: 0.5rem;
+        }
+        
+        .range-input {
+          margin-bottom: 0.25rem;
+        }
+        
+        .range-value {
+          font-size: 0.75rem;
+          color: #666;
+          text-align: right;
+        }
+        
+        .status {
+          font-size: 0.75rem;
+          color: #666;
+          margin-top: 0.5rem;
+          padding: 0.5rem;
+          background: #f8f8f8;
+          border-radius: 4px;
+        }
+      </style>
+      
+      <div class="control-group">
+        <h3>Drawing Mode</h3>
+        <div class="form-field">
+          <label for="drawing-mode">Mode</label>
+          <select id="drawing-mode">
+            <option value="draw">Draw Path</option>
+            <option value="erase">Erase</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="stroke-width">Stroke Width</label>
+          <input type="range" id="stroke-width" class="range-input" min="1" max="10" value="2">
+          <div class="range-value" id="stroke-width-value">2px</div>
+        </div>
+      </div>
+      
+      <div class="control-group">
+        <h3>Flow Field Tool</h3>
+        <div class="form-field">
+          <label for="grid-size">Grid Resolution</label>
+          <input type="range" id="grid-size" class="range-input" min="10" max="50" value="20">
+          <div class="range-value" id="grid-size-value">20x20</div>
+        </div>
+        <div class="form-field">
+          <label for="num-paths">Generated Paths</label>
+          <input type="range" id="num-paths" class="range-input" min="5" max="100" value="30">
+          <div class="range-value" id="num-paths-value">30 paths</div>
+        </div>
+        <div class="form-field">
+          <label for="path-length">Path Length</label>
+          <input type="range" id="path-length" class="range-input" min="10" max="200" value="50">
+          <div class="range-value" id="path-length-value">50 steps</div>
+        </div>
+        <button id="generate-flow-field" type="button">Generate Flow Field</button>
+      </div>
+      
+      <div class="control-group">
+        <h3>Canvas Actions</h3>
+        <div class="button-group">
+          <button id="clear-canvas" type="button">Clear All</button>
+          <button id="export-svg" type="button">Export SVG</button>
+        </div>
+      </div>
+      
+      <div class="status" id="status">
+        Ready to draw. Start by drawing a path on the canvas.
+      </div>
+    `;
+  }
+
+  setupEventListeners() {
+    if (!this.shadowRoot) return;
+
+    // Range input updates
+    const strokeWidth = this.shadowRoot.getElementById('stroke-width') as HTMLInputElement;
+    const strokeWidthValue = this.shadowRoot.getElementById('stroke-width-value');
+    const gridSize = this.shadowRoot.getElementById('grid-size') as HTMLInputElement;
+    const gridSizeValue = this.shadowRoot.getElementById('grid-size-value');
+    const numPaths = this.shadowRoot.getElementById('num-paths') as HTMLInputElement;
+    const numPathsValue = this.shadowRoot.getElementById('num-paths-value');
+    const pathLength = this.shadowRoot.getElementById('path-length') as HTMLInputElement;
+    const pathLengthValue = this.shadowRoot.getElementById('path-length-value');
+
+    strokeWidth?.addEventListener('input', () => {
+      if (strokeWidthValue) strokeWidthValue.textContent = `${strokeWidth.value}px`;
+      this.dispatchEvent(new CustomEvent('stroke-width-change', { 
+        detail: { value: parseInt(strokeWidth.value) }
+      }));
+    });
+
+    gridSize?.addEventListener('input', () => {
+      if (gridSizeValue) gridSizeValue.textContent = `${gridSize.value}x${gridSize.value}`;
+    });
+
+    numPaths?.addEventListener('input', () => {
+      if (numPathsValue) numPathsValue.textContent = `${numPaths.value} paths`;
+    });
+
+    pathLength?.addEventListener('input', () => {
+      if (pathLengthValue) pathLengthValue.textContent = `${pathLength.value} steps`;
+    });
+
+    // Drawing mode change
+    const drawingMode = this.shadowRoot.getElementById('drawing-mode') as HTMLSelectElement;
+    drawingMode?.addEventListener('change', () => {
+      this.dispatchEvent(new CustomEvent('drawing-mode-change', { 
+        detail: { mode: drawingMode.value }
+      }));
+    });
+
+    // Button actions
+    const generateBtn = this.shadowRoot.getElementById('generate-flow-field') as HTMLButtonElement;
+    generateBtn?.addEventListener('click', () => {
+      this.dispatchEvent(new CustomEvent('generate-flow-field', {
+        detail: {
+          gridSize: parseInt(gridSize.value),
+          numPaths: parseInt(numPaths.value),
+          pathLength: parseInt(pathLength.value)
+        }
+      }));
+    });
+
+    const clearBtn = this.shadowRoot.getElementById('clear-canvas') as HTMLButtonElement;
+    clearBtn?.addEventListener('click', () => {
+      this.dispatchEvent(new CustomEvent('clear-canvas'));
+    });
+
+    const exportBtn = this.shadowRoot.getElementById('export-svg') as HTMLButtonElement;
+    exportBtn?.addEventListener('click', () => {
+      this.dispatchEvent(new CustomEvent('export-svg'));
+    });
+  }
+
+  updateStatus(message: string) {
+    const status = this.shadowRoot?.getElementById('status');
+    if (status) {
+      status.textContent = message;
+    }
+  }
+
+  setGenerating(isGenerating: boolean) {
+    const generateBtn = this.shadowRoot?.getElementById('generate-flow-field') as HTMLButtonElement;
+    if (generateBtn) {
+      generateBtn.disabled = isGenerating;
+      generateBtn.textContent = isGenerating ? 'Generating...' : 'Generate Flow Field';
+    }
+  }
+}
+
+customElements.define('drawing-controls', DrawingControls);
+
+export default DrawingControls;
