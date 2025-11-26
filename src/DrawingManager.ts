@@ -172,7 +172,7 @@ export class DrawingManager {
     // Create a new group for this stroke
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.classList.add('stroke-group');
-    group.style.filter = 'url(#drop-shadow)';
+    // Removed drop shadow for cleaner strokes
     group.dataset.strokeId = (this.strokeCounter++).toString();
     this.drawingLayer.appendChild(group);
     this.strokeGroups.push(group);
@@ -367,10 +367,12 @@ export class DrawingManager {
       const steps = paths.length + 1; // include human path
       gradientColors = this.interpolateColors(anchorColors, steps);
       centerIndex = Math.floor(steps / 2);
-      // Assign color to human stroke based on center index
-      const human = group.querySelector('.human-stroke') as SVGPathElement | null;
-      if (human) {
-        human.setAttribute('stroke', gradientColors[centerIndex]);
+      // Assign color to human stroke based on center index only when updating colors
+      if (shouldUpdateColors) {
+        const human = group.querySelector('.human-stroke') as SVGPathElement | null;
+        if (human) {
+          human.setAttribute('stroke', gradientColors[centerIndex]);
+        }
       }
     }
 
