@@ -149,6 +149,20 @@ class DrawingControls extends HTMLElement {
         
         .range-input {
           margin-bottom: 0.25rem;
+          height: 32px;
+          cursor: pointer;
+        }
+        
+        .range-input::-webkit-slider-thumb {
+          width: 44px;
+          height: 44px;
+          cursor: pointer;
+        }
+        
+        .range-input::-moz-range-thumb {
+          width: 44px;
+          height: 44px;
+          cursor: pointer;
         }
         
         .range-value {
@@ -168,12 +182,7 @@ class DrawingControls extends HTMLElement {
       </style>
       
       <div class="control-group">
-        <h3>Drawing</h3>
-        <div class="form-field">
-          <label for="stroke-width">Stroke Width</label>
-          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="8">
-          <div class="range-value" id="stroke-width-value">8px</div>
-        </div>
+        <h3>Color</h3>
         <div class="form-field">
           <label for="background-color">Background Color</label>
           <input type="color" id="background-color" value="#2C1376">
@@ -187,15 +196,10 @@ class DrawingControls extends HTMLElement {
           <input type="range" id="color-randomness" class="range-input" min="0" max="100" value="50">
           <div class="range-value" id="color-randomness-value">50%</div>
         </div>
-        <div class="form-field">
-          <label for="stroke-randomness">Stroke Randomness</label>
-          <input type="range" id="stroke-randomness" class="range-input" min="0" max="100" value="50">
-          <div class="range-value" id="stroke-randomness-value">50%</div>
-        </div>
       </div>
       
       <div class="control-group">
-        <h3>Flow Field Tool</h3>
+        <h3>Paths</h3>
         <div class="form-field">
           <label for="num-paths">Flow Paths</label>
           <input type="range" id="num-paths" class="range-input" min="2" max="100" value="6">
@@ -206,7 +210,20 @@ class DrawingControls extends HTMLElement {
           <input type="range" id="gutter" class="range-input" min="1" max="50" step="1" value="6">
           <div class="range-value" id="gutter-value">6px</div>
         </div>
-        <button id="generate-flow-field" type="button">Generate Flow</button>
+      </div>
+      
+      <div class="control-group">
+        <h3>Stroke</h3>
+        <div class="form-field">
+          <label for="stroke-width">Stroke Width</label>
+          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="8">
+          <div class="range-value" id="stroke-width-value">8px</div>
+        </div>
+        <div class="form-field">
+          <label for="stroke-randomness">Stroke Randomness</label>
+          <input type="range" id="stroke-randomness" class="range-input" min="0" max="100" value="50">
+          <div class="range-value" id="stroke-randomness-value">50%</div>
+        </div>
       </div>
       
       <div class="control-group">
@@ -215,10 +232,6 @@ class DrawingControls extends HTMLElement {
           <button id="clear-canvas" type="button">Clear All</button>
           <button id="export-svg" type="button">Export SVG</button>
         </div>
-      </div>
-      
-      <div class="status" id="status">
-        Draw a path, then generate flow paths that run parallel to your drawing.
       </div>
     `;
   }
@@ -229,14 +242,8 @@ class DrawingControls extends HTMLElement {
     // Range input updates
     const strokeWidth = this.shadowRoot.getElementById('stroke-width') as HTMLInputElement;
     const strokeWidthValue = this.shadowRoot.getElementById('stroke-width-value');
-    const gridSize = this.shadowRoot.getElementById('grid-size') as HTMLInputElement;
-    const gridSizeValue = this.shadowRoot.getElementById('grid-size-value');
     const numPaths = this.shadowRoot.getElementById('num-paths') as HTMLInputElement;
     const numPathsValue = this.shadowRoot.getElementById('num-paths-value');
-    const pathLength = this.shadowRoot.getElementById('path-length') as HTMLInputElement;
-    const pathLengthValue = this.shadowRoot.getElementById('path-length-value');
-    const flowStrength = this.shadowRoot.getElementById('flow-strength') as HTMLInputElement;
-    const flowStrengthValue = this.shadowRoot.getElementById('flow-strength-value');
     const gutter = this.shadowRoot.getElementById('gutter') as HTMLInputElement;
     const gutterValue = this.shadowRoot.getElementById('gutter-value');
     const colorRandomness = this.shadowRoot.getElementById('color-randomness') as HTMLInputElement;
@@ -249,10 +256,6 @@ class DrawingControls extends HTMLElement {
       this.dispatchEvent(new CustomEvent('stroke-width-change', { 
         detail: { value: parseInt(strokeWidth.value) }
       }));
-    });
-
-    gridSize?.addEventListener('input', () => {
-      if (gridSizeValue) gridSizeValue.textContent = `${gridSize.value}x${gridSize.value}`;
     });
 
     numPaths?.addEventListener('input', () => {
@@ -305,17 +308,6 @@ class DrawingControls extends HTMLElement {
     });
 
     // Button actions
-    const generateBtn = this.shadowRoot.getElementById('generate-flow-field') as HTMLButtonElement;
-    generateBtn?.addEventListener('click', () => {
-      const gutterInput = this.shadowRoot?.getElementById('gutter') as HTMLInputElement;
-      this.dispatchEvent(new CustomEvent('generate-flow-field', {
-        detail: {
-          numPaths: parseInt(numPaths.value),
-          gutter: parseInt(gutterInput?.value || '10')
-        }
-      }));
-    });
-
     const clearBtn = this.shadowRoot.getElementById('clear-canvas') as HTMLButtonElement;
     clearBtn?.addEventListener('click', () => {
       this.dispatchEvent(new CustomEvent('clear-canvas'));
@@ -337,21 +329,6 @@ class DrawingControls extends HTMLElement {
         gutter: parseInt(gutterInput?.value || '10')
       }
     }));
-  }
-
-  updateStatus(message: string) {
-    const status = this.shadowRoot?.getElementById('status');
-    if (status) {
-      status.textContent = message;
-    }
-  }
-
-  setGenerating(isGenerating: boolean) {
-    const generateBtn = this.shadowRoot?.getElementById('generate-flow-field') as HTMLButtonElement;
-    if (generateBtn) {
-      generateBtn.disabled = isGenerating;
-      generateBtn.textContent = isGenerating ? 'Generating...' : 'Generate Flow';
-    }
   }
 }
 
