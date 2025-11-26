@@ -168,14 +168,7 @@ class DrawingControls extends HTMLElement {
       </style>
       
       <div class="control-group">
-        <h3>Drawing Mode</h3>
-        <div class="form-field">
-          <label for="drawing-mode">Mode</label>
-          <select id="drawing-mode">
-            <option value="draw">Draw Path</option>
-            <option value="erase">Erase</option>
-          </select>
-        </div>
+        <h3>Drawing</h3>
         <div class="form-field">
           <label for="stroke-width">Stroke Width</label>
           <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="15">
@@ -286,13 +279,7 @@ class DrawingControls extends HTMLElement {
       }));
     });
 
-    // Drawing mode change
-    const drawingMode = this.shadowRoot.getElementById('drawing-mode') as HTMLSelectElement;
-    drawingMode?.addEventListener('change', () => {
-      this.dispatchEvent(new CustomEvent('drawing-mode-change', { 
-        detail: { mode: drawingMode.value }
-      }));
-    });
+    // Drawing mode removed
 
     // Grid toggle
     const showGrid = this.shadowRoot.getElementById('show-grid') as HTMLInputElement;

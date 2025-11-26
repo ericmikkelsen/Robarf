@@ -52,7 +52,7 @@ class RobarfApp {
 
     // Control events
     this.controls.addEventListener('stroke-width-change', (e: Event) => this.handleStrokeWidthChange(e as CustomEvent));
-    this.controls.addEventListener('drawing-mode-change', (e: Event) => this.handleDrawingModeChange(e as CustomEvent));
+    // drawing-mode removed
     this.controls.addEventListener('toggle-grid', (e: Event) => this.handleToggleGrid(e as CustomEvent));
     this.controls.addEventListener('background-color-change', (e: Event) => this.handleBackgroundColorChange(e as CustomEvent));
     this.controls.addEventListener('flow-stroke-color-change', (e: Event) => this.handleFlowStrokeColorChange(e as CustomEvent));
@@ -109,11 +109,7 @@ class RobarfApp {
     this.drawingManager.setStrokeWidth(value);
   }
 
-  private handleDrawingModeChange(event: CustomEvent) {
-    const { mode } = event.detail;
-    this.drawingManager.setDrawingMode(mode);
-    this.updateStatus(`Switched to ${mode} mode.`);
-  }
+  // drawing-mode removed
 
   private handleBackgroundColorChange(event: CustomEvent) {
     const { color } = event.detail;

@@ -14,7 +14,7 @@ export class DrawingManager {
   private flowStrokeColor = '#ff0000';
   private colorRandomness = 50;
   private strokeRandomness = 50;
-  private drawingMode: 'draw' | 'erase' = 'draw';
+  // Drawing mode removed; always drawing
   private lastDrawTime = 0;
   private drawingThrottle = 16; // ~60fps
   private showGrid = false;
@@ -54,7 +54,7 @@ export class DrawingManager {
       this.cursorIndicator.setAttribute('cx', point.x.toString());
       this.cursorIndicator.setAttribute('cy', point.y.toString());
       this.cursorIndicator.setAttribute('r', (this.strokeWidth / 2).toString());
-      this.cursorIndicator.style.display = this.drawingMode === 'erase' ? 'block' : 'none';
+      this.cursorIndicator.style.display = 'none';
     }
   }
 
@@ -105,10 +105,7 @@ export class DrawingManager {
   }
 
   private handleStart(event: MouseEvent) {
-    if (this.drawingMode === 'erase') {
-      this.handleErase(event);
-      return;
-    }
+    // erase mode removed
 
     this.isDrawing = true;
     const point = this.getEventPoint(event);
@@ -117,10 +114,7 @@ export class DrawingManager {
 
   private handleTouchStart(event: TouchEvent) {
     event.preventDefault();
-    if (this.drawingMode === 'erase') {
-      this.handleEraseTouch(event);
-      return;
-    }
+    // erase mode removed
 
     this.isDrawing = true;
     const point = this.getEventPoint(event);
@@ -135,7 +129,7 @@ export class DrawingManager {
     
     // Throttle drawing for better performance
     const now = Date.now();
-    if (!this.isDrawing || this.drawingMode === 'erase') return;
+    if (!this.isDrawing) return;
     if (now - this.lastDrawTime < this.drawingThrottle) return;
     
     this.lastDrawTime = now;
@@ -144,7 +138,7 @@ export class DrawingManager {
 
   private handleTouchMove(event: TouchEvent) {
     event.preventDefault();
-    if (!this.isDrawing || this.drawingMode === 'erase') return;
+    if (!this.isDrawing) return;
     
     const point = this.getEventPoint(event);
     this.addPointToCurrentStroke(point);
@@ -160,7 +154,7 @@ export class DrawingManager {
 
   private handleMouseEnter() {
     if (this.cursorIndicator) {
-      this.cursorIndicator.style.display = this.drawingMode === 'erase' ? 'block' : 'none';
+      this.cursorIndicator.style.display = 'none';
     }
   }
 
@@ -171,15 +165,7 @@ export class DrawingManager {
     this.clearPreview();
   }
 
-  private handleErase(event: MouseEvent) {
-    const point = this.getEventPoint(event);
-    this.eraseAtPoint(point);
-  }
-
-  private handleEraseTouch(event: TouchEvent) {
-    const point = this.getEventPoint(event);
-    this.eraseAtPoint(point);
-  }
+  // Erase mode removed
 
   private startNewStroke(point: { x: number; y: number }) {
     // Create a new group for this stroke
@@ -275,52 +261,7 @@ export class DrawingManager {
     this.currentPath.setAttribute('d', pathData);
   }
 
-  private eraseAtPoint(point: { x: number; y: number }) {
-    const eraseRadius = 20;
-    
-    // Find elements to erase
-    const elementsToRemove: SVGElement[] = [];
-    
-    this.strokeGroups.forEach((group) => {
-      const paths = group.querySelectorAll('path');
-      paths.forEach((path) => {
-        const pathLength = path.getTotalLength();
-        let shouldErase = false;
-        
-        // Check multiple points along the path
-        for (let i = 0; i <= pathLength; i += 5) {
-          const pathPoint = path.getPointAtLength(i);
-          const distance = Math.sqrt(
-            Math.pow(pathPoint.x - point.x, 2) + Math.pow(pathPoint.y - point.y, 2)
-          );
-          
-          if (distance <= eraseRadius) {
-            shouldErase = true;
-            break;
-          }
-        }
-        
-        if (shouldErase) {
-          elementsToRemove.push(path);
-        }
-      });
-    });
-    
-    // Remove elements
-    elementsToRemove.forEach((element) => {
-      const parent = element.parentElement;
-      element.remove();
-      
-      // Remove empty groups
-      if (parent && parent.children.length === 0) {
-        const groupIndex = this.strokeGroups.indexOf(parent as unknown as SVGGElement);
-        if (groupIndex !== -1) {
-          this.strokeGroups.splice(groupIndex, 1);
-        }
-        parent.remove();
-      }
-    });
-  }
+  // Erase functionality removed
 
   public setStrokeWidth(width: number) {
     this.strokeWidth = width;
@@ -374,10 +315,7 @@ export class DrawingManager {
     return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
   }
 
-  public setDrawingMode(mode: 'draw' | 'erase') {
-    this.drawingMode = mode;
-    this.svg.style.cursor = mode === 'erase' ? 'crosshair' : 'default';
-  }
+  // Drawing mode removed
 
   public clearCanvas() {
     this.strokeGroups.forEach(group => group.remove());
