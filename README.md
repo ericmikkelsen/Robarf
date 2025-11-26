@@ -1,134 +1,98 @@
-# Robarf - Generative SVG Art Tool
+# Robarf
 
-Robarf is a web application that allows users to draw on an SVG canvas and use generative algorithms as paint brushes to create flowing, organic artwork.
+**Generative SVG art tool** — draw a path, generate flowing parallel strokes that follow your gesture with smooth color transitions and randomized thickness.
+
+## Quick Start
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` and draw on the canvas. Adjust **Flow Paths**, **Gutter**, **Stroke Width**, and randomness sliders in the controls panel.
+
+## Features
+
+- **Live Generation**: Parallel paths appear in real-time as you draw
+- **Smooth Transitions**: CSS transitions on stroke color and width; quadratic Bézier curves for fluid lines
+- **Randomization**: Seeded per-stroke and per-path color/thickness variation to avoid repetition
+- **Canvas-Aware Spacing**: Gutter (px) + stroke width determines offset; capped to keep paths visible
+- **Export**: Download your artwork as SVG
 
 ## Architecture Overview
 
 **Core Principle**: Minimal footprint - use the least amount of JavaScript and WebAssembly possible while maintaining performance.
 
 ### Technology Stack
-- **Build System**: Vite with TypeScript
-- **Computation**: AssemblyScript compiled to WebAssembly for performance-critical algorithms
-- **Threading**: Web Workers to prevent main thread blocking
-- **UI**: Native Web Components with Shadow DOM
-- **Graphics**: SVG with programmatic path generation
+- **Vite + TypeScript**: Dev server with HMR; strict mode
+- **Web Workers**: Offload flow field and path generation to avoid blocking UI
+- **SVG + CSS Transitions**: Programmatic path generation with smooth color/width animations
+- **Web Components**: `DrawingControls` with Shadow DOM for encapsulated UI
 
 ### Project Structure
 ```
 src/
-├── main.ts                    # Application entry point and orchestration
-├── DrawingManager.ts          # SVG drawing, path management, touch/mouse events
-├── WorkerManager.ts           # Web Worker communication layer
-├── worker.ts                  # Web Worker with WASM loading and JS fallbacks
+├── main.ts                    # App orchestration; event wiring; live generation state
+├── DrawingManager.ts          # SVG drawing, path reuse, quadratic smoothing, randomization
+├── WorkerManager.ts           # Web Worker communication
+├── worker.ts                  # Flow field and path generation (JS fallback; WASM disabled)
 └── components/
-    └── DrawingControls.ts     # Web Component for tool controls
-assembly/
-└── index.ts                   # AssemblyScript algorithms (flow fields, etc.)
-public/
-└── optimized.wasm             # Compiled WASM (generated)
+    └── DrawingControls.ts     # UI controls with Shadow DOM
+index.html                     # Layout, CSS transitions, dark purple background
 ```
 
-## Core Features
+## Usage
 
-### Drawing System
-- **SVG Canvas**: Responsive drawing area with proper coordinate transformation
-- **Human-Guided Strokes**: Each user stroke creates an SVG `<g>` element where:
-  - First `<path>` = human-drawn stroke
-  - Subsequent `<path>` elements = algorithm-generated strokes
-- **Multi-Modal Input**: Touch and mouse support with smooth path interpolation
-- **Drawing Modes**: Draw and erase with configurable stroke width
+1. **Draw**: Click/touch and drag on the canvas to create a path.
+2. **Adjust Controls**:
+   - **Flow Paths** (2–100): Number of parallel lines generated.
+   - **Gutter** (1–50px): Spacing between paths (accounts for stroke width).
+   - **Stroke Width** (1–150px): Base thickness of strokes.
+   - **Color Randomness** (0–100%): Variation from base Flow Stroke Color.
+   - **Stroke Randomness** (0–100%): Variation in thickness per path.
+3. **Clear All**: Remove all strokes and start fresh.
+4. **Export SVG**: Download your artwork.
 
-### Generative Tools
+### Live Generation
 
-#### Flow Fields
-- **Input**: User-drawn path points
-- **Algorithm**: Generates perpendicular flow vectors from path influence
-- **Output**: Flowing paths that follow the generated field
-- **Parameters**: 
-  - Grid resolution (affects field granularity)
-  - Number of generated paths
-  - Path length (steps in flow field)
+- Paths generate **as you draw** (throttled every 5 frames).
+- Colors and widths update every 5 frames for smooth transitions.
+- On stroke completion, the final state is preserved (no extra generation).
 
-### UI Components
+## Configuration
 
-#### DrawingControls Web Component
-- **Shadow DOM**: Encapsulated styling and behavior
-- **Form Controls**: Semantic HTML with proper labels for accessibility
-- **Real-time Feedback**: Range inputs show current values
-- **Mobile-First**: Scrollable panel design optimized for touch interfaces
-- **Event System**: Custom events for component communication
+- **Grid Size**: Hardcoded to 20; `cellSize` computed from canvas dimensions.
+- **Transitions**: 0.2s for `stroke` and `stroke-width` (set in `index.html`).
+- **Frame Throttle**: Live generation every 5 frames; adjust `liveGenerationFrameCount % 5` in `src/main.ts`.
 
-### Performance Architecture
+## Development
+## Development
 
-#### Web Worker Pipeline
-1. Main thread handles UI and drawing
-2. Worker receives computation requests with path data
-3. WASM modules process algorithms (with JS fallbacks)
-4. Results returned as path arrays for SVG rendering
-
-#### AssemblyScript Modules
-- **Vector2 Class**: 2D vector operations (add, multiply, normalize)
-- **generateFlowField()**: Creates flow field from path influence
-- **generateFlowPaths()**: Traces paths through flow field
-- **Typed Arrays**: Efficient data transfer between JS and WASM
-
-## Development Guidelines
-
-### Code Organization
-- **Single Responsibility**: Each class handles one concern
-- **Event-Driven**: Components communicate via CustomEvents
-- **Type Safety**: Full TypeScript coverage with strict mode
-- **Error Handling**: Graceful fallbacks for WASM unavailability
-
-### Adding New Generative Tools
-1. **AssemblyScript**: Implement algorithm in `assembly/index.ts`
-2. **Worker**: Add message handler in `src/worker.ts`
-3. **WorkerManager**: Add method for new computation
-4. **Controls**: Add UI controls in DrawingControls component
-5. **Integration**: Wire up in `src/main.ts`
-
-### Mobile Considerations
-- **Touch Events**: Prevent default to avoid scrolling conflicts
-- **Responsive Design**: Flex layout adapts to screen orientation
-- **Scrollable Controls**: Avoid modal dialogs, prefer scrolling panels
-- **Performance**: Throttle drawing events for smooth interaction
-
-### Git Workflow
-- **Feature Branches**: Create new branch for each feature (`feat/tool-name`)
-- **Semantic Commits**: Use conventional commit format
-- **Component Isolation**: Separate commits for each architectural layer
-- **Testing Protocol**: All changes should be tested and verified before committing
-
-### AI Development Protocol
-When working with AI assistants on this project:
-1. **Test First**: Always test functionality in the browser before committing
-2. **Verify Behavior**: Confirm that new features work as expected across different scenarios
-3. **Visual Validation**: Check that UI changes render correctly on both desktop and mobile
-4. **Performance Check**: Ensure new algorithms don't cause performance regression
-5. **Incremental Changes**: Make small, testable changes rather than large refactors
-6. **Documentation**: Update this README when adding new features or changing architecture
-
-**Important**: AI should implement features but human verification is required before git commits. This ensures code quality and prevents accumulation of untested changes.
-
-### Build Process
 ```bash
-npm run dev     # Development server with HMR
-npm run build   # Production build with WASM compilation
-npm run asbuild # Compile AssemblyScript to WASM
+npm install        # Install dependencies
+npm run dev        # Start Vite dev server (HMR at localhost:5173)
+npm run build      # Production build
 ```
 
-## Current Implementation Status
+### Adding Features
 
-✅ **Core Drawing System**: SVG canvas with touch/mouse support  
-✅ **Web Components**: DrawingControls with proper form semantics  
-✅ **Web Worker**: Computation threading with WASM integration  
-✅ **Flow Field Tool**: Generate flowing paths from user drawings  
-✅ **Mobile Support**: Responsive design with touch optimization  
-✅ **Export**: SVG download functionality
+1. **Worker Logic**: Update `src/worker.ts` for new generation algorithms.
+2. **UI Controls**: Add inputs in `src/components/DrawingControls.ts`; dispatch custom events.
+3. **Main Wiring**: Listen for events in `src/main.ts`; call `WorkerManager` and `DrawingManager`.
+4. **Rendering**: Extend `addGeneratedPaths` in `DrawingManager.ts` if custom path styling is needed.
 
-## Future Tool Ideas
-- **Particle Systems**: Physics-based generative effects
-- **L-Systems**: Fractal growth patterns from stroke seeds  
-- **Noise Fields**: Perlin/Simplex noise-driven distortions
-- **Stroke Analysis**: Detect shapes and apply style transfers
-- **Collaborative**: Real-time multi-user drawing sessions 
+### Debugging
+
+- **Worker Logs**: Check console for `[worker]` prefix; shows inputs, spacing config, and path counts.
+- **Errors**: Run `npm run build` or check VS Code Problems panel for TypeScript issues.
+- **Performance**: Adjust `liveGenerationFrameCount % N` in `src/main.ts` to throttle updates.
+
+## Troubleshooting
+
+- **Port conflict**: Vite auto-switches (e.g., 5173 → 5174). Check terminal output.
+- **No paths appear**: Ensure `Flow Paths > 0`, draw a stroke with multiple points, and check worker logs.
+- **Strokes "broke"**: Verify `gutter` + `strokeWidth` doesn't push offsets too large; worker caps at ~45% canvas radius.
+
+## License
+
+MIT
