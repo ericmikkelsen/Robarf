@@ -176,6 +176,43 @@ class DrawingControls extends HTMLElement {
           text-align: right;
         }
         
+        .preset-group {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 0.5rem;
+          margin-bottom: 1rem;
+        }
+        
+        .preset-option {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0.5rem;
+          border: 1px solid #ddd;
+          border-radius: 4px;
+          cursor: pointer;
+          font-size: 0.85rem;
+          transition: all 0.2s;
+        }
+        
+        .preset-option input[type="radio"] {
+          display: none;
+        }
+        
+        .preset-option:hover {
+          background: #f0f0f0;
+        }
+        
+        .preset-option input[type="radio"]:checked + label {
+          font-weight: 600;
+        }
+        
+        .preset-option.active {
+          background: #007acc;
+          color: white;
+          border-color: #007acc;
+        }
+        
         .status {
           font-size: 0.75rem;
           color: #666;
@@ -186,18 +223,34 @@ class DrawingControls extends HTMLElement {
         }
       </style>
       
+      <div class="button-group" style="grid-template-columns: 1fr 1fr 1fr 1fr;">
+        <input type="color" id="background-color" value="#2C1376" title="Background Color">
+        <input type="color" id="flow-stroke-color" value="#ff0000" title="Stroke Color">
+        <button id="export-svg" type="button">Export</button>
+        <button id="clear-canvas" type="button">Clear</button>
+      </div>
+      
+      <div class="preset-group">
+        <label class="preset-option" data-preset="small">
+          <input type="radio" name="preset" value="small">
+          Small
+        </label>
+        <label class="preset-option active" data-preset="medium">
+          <input type="radio" name="preset" value="medium" checked>
+          Medium
+        </label>
+        <label class="preset-option" data-preset="large">
+          <input type="radio" name="preset" value="large">
+          Large
+        </label>
+        <label class="preset-option" data-preset="huge">
+          <input type="radio" name="preset" value="huge">
+          Huge
+        </label>
+      </div>
+      
       <div class="control-group">
         <h3>Color</h3>
-        <div class="button-group">
-          <div class="form-field">
-            <label for="background-color">Background Color</label>
-            <input type="color" id="background-color" value="#2C1376">
-          </div>
-          <div class="form-field">
-            <label for="flow-stroke-color">Flow Stroke Color</label>
-            <input type="color" id="flow-stroke-color" value="#ff0000">
-          </div>
-        </div>
         <div class="form-field">
           <label for="color-randomness">Color Randomness</label>
           <input type="range" id="color-randomness" class="range-input" min="0" max="100" value="50">
@@ -232,14 +285,6 @@ class DrawingControls extends HTMLElement {
           <div class="range-value" id="stroke-randomness-value">50%</div>
         </div>
       </div>
-      
-      <div class="control-group">
-        <h3>Canvas Actions</h3>
-        <div class="button-group">
-          <button id="clear-canvas" type="button">Clear All</button>
-          <button id="export-svg" type="button">Export SVG</button>
-        </div>
-      </div>
     `;
   }
 
@@ -263,16 +308,19 @@ class DrawingControls extends HTMLElement {
       this.dispatchEvent(new CustomEvent('stroke-width-change', { 
         detail: { value: parseInt(strokeWidth.value) }
       }));
+      this.checkPresetMatch();
     });
 
     numPaths?.addEventListener('input', () => {
       if (numPathsValue) numPathsValue.textContent = `${numPaths.value} paths`;
       this.dispatchFlowFieldSettingsUpdate();
+      this.checkPresetMatch();
     });
 
     gutter?.addEventListener('input', () => {
       if (gutterValue) gutterValue.textContent = `${gutter.value}px`;
       this.dispatchFlowFieldSettingsUpdate();
+      this.checkPresetMatch();
     });
 
     colorRandomness?.addEventListener('input', () => {
@@ -324,6 +372,60 @@ class DrawingControls extends HTMLElement {
     exportBtn?.addEventListener('click', () => {
       this.dispatchEvent(new CustomEvent('export-svg'));
     });
+
+    // Preset buttons
+    const presetOptions = this.shadowRoot.querySelectorAll('.preset-option');
+    presetOptions.forEach(option => {
+      option.addEventListener('click', () => {
+        const preset = (option as HTMLElement).dataset.preset;
+        this.applyPreset(preset || 'medium');
+        
+        // Update active state
+        presetOptions.forEach(opt => opt.classList.remove('active'));
+        option.classList.add('active');
+      });
+    });
+  }
+
+  private applyPreset(preset: string) {
+    const presets = {
+      small: { strokeWidth: 4, numPaths: 3, gutter: 3 },
+      medium: { strokeWidth: 8, numPaths: 6, gutter: 6 },
+      large: { strokeWidth: 16, numPaths: 12, gutter: 12 },
+      huge: { strokeWidth: 32, numPaths: 24, gutter: 24 }
+    };
+
+    const config = presets[preset as keyof typeof presets] || presets.medium;
+
+    // Update stroke width
+    const strokeWidth = this.shadowRoot?.getElementById('stroke-width') as HTMLInputElement;
+    const strokeWidthValue = this.shadowRoot?.getElementById('stroke-width-value');
+    if (strokeWidth && strokeWidthValue) {
+      strokeWidth.value = config.strokeWidth.toString();
+      strokeWidthValue.textContent = `${config.strokeWidth}px`;
+      this.dispatchEvent(new CustomEvent('stroke-width-change', {
+        detail: { value: config.strokeWidth }
+      }));
+    }
+
+    // Update num paths
+    const numPaths = this.shadowRoot?.getElementById('num-paths') as HTMLInputElement;
+    const numPathsValue = this.shadowRoot?.getElementById('num-paths-value');
+    if (numPaths && numPathsValue) {
+      numPaths.value = config.numPaths.toString();
+      numPathsValue.textContent = `${config.numPaths} paths`;
+    }
+
+    // Update gutter
+    const gutter = this.shadowRoot?.getElementById('gutter') as HTMLInputElement;
+    const gutterValue = this.shadowRoot?.getElementById('gutter-value');
+    if (gutter && gutterValue) {
+      gutter.value = config.gutter.toString();
+      gutterValue.textContent = `${config.gutter}px`;
+    }
+
+    // Dispatch flow field settings update
+    this.dispatchFlowFieldSettingsUpdate();
   }
 
   private dispatchFlowFieldSettingsUpdate() {
@@ -336,6 +438,46 @@ class DrawingControls extends HTMLElement {
         gutter: parseInt(gutterInput?.value || '10')
       }
     }));
+  }
+
+  private checkPresetMatch() {
+    const strokeWidth = this.shadowRoot?.getElementById('stroke-width') as HTMLInputElement;
+    const numPaths = this.shadowRoot?.getElementById('num-paths') as HTMLInputElement;
+    const gutter = this.shadowRoot?.getElementById('gutter') as HTMLInputElement;
+
+    if (!strokeWidth || !numPaths || !gutter) return;
+
+    const currentValues = {
+      strokeWidth: parseInt(strokeWidth.value),
+      numPaths: parseInt(numPaths.value),
+      gutter: parseInt(gutter.value)
+    };
+
+    const presets = {
+      small: { strokeWidth: 4, numPaths: 3, gutter: 3 },
+      medium: { strokeWidth: 8, numPaths: 6, gutter: 6 },
+      large: { strokeWidth: 16, numPaths: 12, gutter: 12 },
+      huge: { strokeWidth: 32, numPaths: 24, gutter: 24 }
+    };
+
+    // Check if current values match any preset
+    let matchesPreset = false;
+    for (const presetValues of Object.values(presets)) {
+      if (
+        currentValues.strokeWidth === presetValues.strokeWidth &&
+        currentValues.numPaths === presetValues.numPaths &&
+        currentValues.gutter === presetValues.gutter
+      ) {
+        matchesPreset = true;
+        break;
+      }
+    }
+
+    // If no match, deselect all presets
+    if (!matchesPreset) {
+      const presetOptions = this.shadowRoot?.querySelectorAll('.preset-option');
+      presetOptions?.forEach(opt => opt.classList.remove('active'));
+    }
   }
 }
 

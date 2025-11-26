@@ -142,10 +142,8 @@ class RobarfApp {
   private async handleGenerateFlowField(event: CustomEvent) {
     const { numPaths, gutter } = event.detail;
     
-    // Save settings for auto-generation
+    // Save settings for auto-generation (don't regenerate current stroke)
     this.flowFieldSettings = { numPaths, gutter };
-    
-    await this.generateFlowFieldForStroke();
   }
 
   private async generateFlowFieldForStroke() {
