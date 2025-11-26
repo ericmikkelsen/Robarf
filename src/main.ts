@@ -64,6 +64,7 @@ class RobarfApp {
     this.controls.addEventListener('color-randomness-change', (e: Event) => this.handleColorRandomnessChange(e as CustomEvent));
     this.controls.addEventListener('stroke-randomness-change', (e: Event) => this.handleStrokeRandomnessChange(e as CustomEvent));
     this.controls.addEventListener('generate-flow-field', (e: Event) => this.handleGenerateFlowField(e as CustomEvent));
+    this.controls.addEventListener('gradient-colors-toggle', (e: Event) => this.handleGradientColorsToggle(e as CustomEvent));
     this.controls.addEventListener('clear-canvas', () => this.handleClearCanvas());
     this.controls.addEventListener('export-svg', () => this.handleExportSvg());
 
@@ -137,6 +138,11 @@ class RobarfApp {
   private handleStrokeRandomnessChange(event: CustomEvent) {
     const { value } = event.detail;
     this.drawingManager.setStrokeRandomness(value);
+  }
+
+  private handleGradientColorsToggle(event: CustomEvent) {
+    const { enabled } = event.detail;
+    this.drawingManager.setGradientMode(enabled);
   }
 
   private async handleGenerateFlowField(event: CustomEvent) {

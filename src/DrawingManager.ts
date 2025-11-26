@@ -14,6 +14,7 @@ export class DrawingManager {
   private flowStrokeColor = '#ff0000';
   private colorRandomness = 50;
   private strokeRandomness = 50;
+  private gradientMode = false;
   // Drawing mode removed; always drawing
   private lastDrawTime = 0;
   private drawingThrottle = 16; // ~60fps
@@ -292,6 +293,10 @@ export class DrawingManager {
     this.strokeRandomness = randomness;
   }
 
+  public setGradientMode(enabled: boolean) {
+    this.gradientMode = enabled;
+  }
+
   private randomizeColor(baseColor: string, randomness: number): string {
     if (randomness === 0) return baseColor;
 
@@ -350,6 +355,25 @@ export class DrawingManager {
     console.log(`[DrawingManager] Adding ${paths.length} generated paths, updateColors=${shouldUpdateColors}, flowColor=${this.flowStrokeColor}`);
     const existingPaths = Array.from(group.querySelectorAll('.generated-stroke')) as SVGPathElement[];
     
+    // Prepare gradient colors if enabled (include human stroke as center)
+    let gradientColors: string[] | null = null;
+    let centerIndex = 0;
+    if (this.gradientMode) {
+      const anchorsCount = 3;
+      const anchorColors: string[] = [];
+      for (let i = 0; i < anchorsCount; i++) {
+        anchorColors.push(this.randomizeColor(this.flowStrokeColor, this.colorRandomness));
+      }
+      const steps = paths.length + 1; // include human path
+      gradientColors = this.interpolateColors(anchorColors, steps);
+      centerIndex = Math.floor(steps / 2);
+      // Assign color to human stroke based on center index
+      const human = group.querySelector('.human-stroke') as SVGPathElement | null;
+      if (human) {
+        human.setAttribute('stroke', gradientColors[centerIndex]);
+      }
+    }
+
     paths.forEach((pathPoints, index) => {
       if (pathPoints.length < 4) return; // Need at least 2 points (x,y pairs)
       
@@ -362,8 +386,13 @@ export class DrawingManager {
       } else {
         path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.classList.add('generated-stroke');
-        // Set randomized color immediately on creation
-        const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
+        // Set color immediately on creation
+        let colorIndex = index;
+        if (this.gradientMode && gradientColors) {
+          // Shift index to skip center (human stroke)
+          colorIndex = index >= centerIndex ? index + 1 : index;
+        }
+        const strokeColor = this.gradientMode && gradientColors ? gradientColors[colorIndex] : this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
         path.setAttribute('stroke', strokeColor);
         path.setAttribute('stroke-linecap', 'round');
         path.setAttribute('stroke-linejoin', 'round');
@@ -384,7 +413,11 @@ export class DrawingManager {
       
       // Only update colors if requested (for throttling) and not a new path
       if (shouldUpdateColors && !isNewPath) {
-        const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
+        let colorIndex = index;
+        if (this.gradientMode && gradientColors) {
+          colorIndex = index >= centerIndex ? index + 1 : index;
+        }
+        const strokeColor = this.gradientMode && gradientColors ? gradientColors[colorIndex] : this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
         path.setAttribute('stroke', strokeColor);
         console.log(`[DrawingManager] Path ${index}: stroke=${strokeColor}, width=${this.strokeWidth}, randomness=${this.colorRandomness}`);
         
@@ -431,6 +464,34 @@ export class DrawingManager {
     for (let i = paths.length; i < existingPaths.length; i++) {
       existingPaths[i].remove();
     }
+  }
+
+  private interpolateColors(anchors: string[], steps: number): string[] {
+    const hexToRgb = (hex: string) => {
+      const r = parseInt(hex.substring(1,3), 16);
+      const g = parseInt(hex.substring(3,5), 16);
+      const b = parseInt(hex.substring(5,7), 16);
+      return { r, g, b };
+    };
+    const rgbToHex = (r: number, g: number, b: number) => `#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
+
+    const anchorRgbs = anchors.map(hexToRgb);
+    const segments = Math.max(1, anchors.length - 1);
+    const result: string[] = [];
+    for (let i = 0; i < steps; i++) {
+      const t = steps <= 1 ? 0 : i / (steps - 1);
+      const seg = Math.min(Math.floor(t * segments), segments - 1);
+      const segStartT = seg / segments;
+      const segEndT = (seg + 1) / segments;
+      const localT = segEndT === segStartT ? 0 : (t - segStartT) / (segEndT - segStartT);
+      const a = anchorRgbs[seg];
+      const b = anchorRgbs[Math.min(seg + 1, anchorRgbs.length - 1)];
+      const r = Math.round(a.r + (b.r - a.r) * localT);
+      const g = Math.round(a.g + (b.g - a.g) * localT);
+      const bC = Math.round(a.b + (b.b - a.b) * localT);
+      result.push(rgbToHex(r, g, bC));
+    }
+    return result;
   }
 
   private clearPreview() {

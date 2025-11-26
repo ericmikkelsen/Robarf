@@ -256,6 +256,12 @@ class DrawingControls extends HTMLElement {
           <input type="range" id="color-randomness" class="range-input" min="0" max="100" value="50">
           <div class="range-value" id="color-randomness-value">50%</div>
         </div>
+        <div class="form-field">
+          <label for="gradient-colors">
+            <input type="checkbox" id="gradient-colors" />
+            Use gradient colors
+          </label>
+        </div>
       </div>
       
       <div class="control-group">
@@ -302,6 +308,7 @@ class DrawingControls extends HTMLElement {
     const colorRandomnessValue = this.shadowRoot.getElementById('color-randomness-value');
     const strokeRandomness = this.shadowRoot.getElementById('stroke-randomness') as HTMLInputElement;
     const strokeRandomnessValue = this.shadowRoot.getElementById('stroke-randomness-value');
+    const gradientColors = this.shadowRoot.getElementById('gradient-colors') as HTMLInputElement;
 
     strokeWidth?.addEventListener('input', () => {
       if (strokeWidthValue) strokeWidthValue.textContent = `${strokeWidth.value}px`;
@@ -334,6 +341,13 @@ class DrawingControls extends HTMLElement {
       if (strokeRandomnessValue) strokeRandomnessValue.textContent = `${strokeRandomness.value}%`;
       this.dispatchEvent(new CustomEvent('stroke-randomness-change', {
         detail: { value: parseInt(strokeRandomness.value) }
+      }));
+    });
+
+    // Gradient toggle
+    gradientColors?.addEventListener('change', () => {
+      this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
+        detail: { enabled: !!gradientColors.checked }
       }));
     });
 
