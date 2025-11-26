@@ -74,4 +74,5 @@ button:hover {
 .generated-stroke { 
   stroke-linecap: round; 
   stroke-linejoin: round; 
+  transition: stroke 0.3s ease, stroke-width .3s ease;
 }
