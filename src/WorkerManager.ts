@@ -67,7 +67,7 @@ export class WorkerManager {
   }
 
   async generateFlowPaths(
-    flowField: number[][],
+    flowField: number[],
     gridWidth: number,
     gridHeight: number,
     cellSize: number,

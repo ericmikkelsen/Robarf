@@ -145,6 +145,12 @@ class RobarfApp {
     this.drawingManager.setGradientMode(enabled);
   }
 
+
+  private handleToggleGrid(event: CustomEvent) {
+    const { show } = event.detail || {};
+    this.drawingManager.setShowGrid(!!show);
+  }
+
   private async handleGenerateFlowField(event: CustomEvent) {
     const { numPaths, gutter } = event.detail;
     

@@ -2,7 +2,6 @@
 export class DrawingManager {
   private svg: SVGSVGElement;
   private drawingLayer!: SVGGElement;
-  private previewLayer!: SVGGElement;
   private cursorLayer!: SVGGElement;
   private isDrawing = false;
   private currentPath: SVGPathElement | null = null;
@@ -31,7 +30,6 @@ export class DrawingManager {
 
   private setupLayers() {
     this.drawingLayer = this.svg.querySelector('#drawing-layer') || this.createLayer('drawing-layer');
-    this.previewLayer = this.svg.querySelector('#preview-layer') || this.createLayer('preview-layer');
     this.cursorLayer = this.svg.querySelector('#cursor-layer') || this.createLayer('cursor-layer');
   }
 

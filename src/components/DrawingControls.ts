@@ -11,36 +11,7 @@ class DrawingControls extends HTMLElement {
     this.initializeColors();
   }
 
-  private generateRandomSaturatedColor(): string {
-    // Generate a random hue (0-360)
-    const hue = Math.floor(Math.random() * 360);
-    // High saturation (80-100%)
-    const saturation = 80 + Math.floor(Math.random() * 20);
-    // Medium lightness for vibrant colors (45-65%)
-    const lightness = 45 + Math.floor(Math.random() * 20);
-    
-    // Convert HSL to RGB
-    const h = hue / 360;
-    const s = saturation / 100;
-    const l = lightness / 100;
-    
-    const hue2rgb = (p: number, q: number, t: number) => {
-      if (t < 0) t += 1;
-      if (t > 1) t -= 1;
-      if (t < 1/6) return p + (q - p) * 6 * t;
-      if (t < 1/2) return q;
-      if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
-      return p;
-    };
-    
-    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-    const p = 2 * l - q;
-    const r = Math.round(hue2rgb(p, q, h + 1/3) * 255);
-    const g = Math.round(hue2rgb(p, q, h) * 255);
-    const b = Math.round(hue2rgb(p, q, h - 1/3) * 255);
-    
-    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-  }
+  
 
   private initializeColors() {
     const flowStrokeColor = this.shadowRoot?.getElementById('flow-stroke-color') as HTMLInputElement;
@@ -350,6 +321,7 @@ class DrawingControls extends HTMLElement {
         detail: { enabled: !!gradientColors.checked }
       }));
     });
+
 
     // Drawing mode removed
 

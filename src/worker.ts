@@ -3,25 +3,7 @@ import { instantiate } from '@assemblyscript/loader';
 
 let wasmModule: any = null;
 
-// Seeded random number generator for reproducible results
-class SeededRandom {
-  private seed: number;
-  
-  constructor(seed: number = 12345) {
-    this.seed = seed;
-  }
-  
-  random(): number {
-    this.seed = (this.seed * 9301 + 49297) % 233280;
-    return this.seed / 233280;
-  }
-  
-  setSeed(seed: number) {
-    this.seed = seed;
-  }
-}
-
-const rng = new SeededRandom();
+// Removed seeded RNG (unused)
 
 // Load WASM module
 async function loadWasm() {
@@ -203,6 +185,10 @@ function generateFlowPathsJS(
   gutter: number,
   strokeWidth: number
 ): number[] {
+  // touch flowField to avoid unused parameter errors when WASM path doesn't need it
+  if (flowField) {
+    // no-op: presence check
+  }
   console.log('[worker] generateFlowPathsJS input:', {
     numPoints: pathPoints.length / 2,
     gridWidth,
