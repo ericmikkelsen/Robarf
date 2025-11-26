@@ -428,7 +428,8 @@ export class DrawingManager {
       
       // Always update path data
       // Create smooth continuous path using quadratic curves
-      let pathData = `M ${pathPoints[0]} ${pathPoints[1]}`;
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      let pathData = `M ${r(pathPoints[0])} ${r(pathPoints[1])}`;
       
       if (pathPoints.length >= 6) {
         // Use smooth quadratic curves
@@ -442,17 +443,17 @@ export class DrawingManager {
           const endX = (x + nextX) / 2;
           const endY = (y + nextY) / 2;
           
-          pathData += ` Q ${x} ${y}, ${endX} ${endY}`;
+          pathData += ` Q ${r(x)} ${r(y)}, ${r(endX)} ${r(endY)}`;
         }
         
         // Final segment to last point
         const lastX = pathPoints[pathPoints.length - 2];
         const lastY = pathPoints[pathPoints.length - 1];
-        pathData += ` T ${lastX} ${lastY}`;
+        pathData += ` T ${r(lastX)} ${r(lastY)}`;
       } else {
         // Simple line for very short paths
         for (let i = 2; i < pathPoints.length; i += 2) {
-          pathData += ` L ${pathPoints[i]} ${pathPoints[i + 1]}`;
+          pathData += ` L ${r(pathPoints[i])} ${r(pathPoints[i + 1])}`;
         }
       }
       
