@@ -8,7 +8,7 @@ let wasmModule: any = null;
 // Load WASM module
 async function loadWasm() {
   try {
-    const response = await fetch('/optimized.wasm');
+    const response = await fetch(new URL('/optimized.wasm', location.href));
     if (!response.ok) {
       throw new Error(`Failed to fetch WASM: ${response.status}`);
     }

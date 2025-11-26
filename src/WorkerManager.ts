@@ -5,7 +5,7 @@ export class WorkerManager {
   private pendingMessages = new Map<number, { resolve: Function; reject: Function }>();
 
   constructor() {
-    this.worker = new Worker('/src/worker.ts', { type: 'module' });
+    this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     this.worker.addEventListener('message', this.handleMessage.bind(this));
     this.worker.addEventListener('error', this.handleError.bind(this));
   }
