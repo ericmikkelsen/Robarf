@@ -27,8 +27,18 @@ This document outlines conventions, tool usage, and workflow practices for AI ag
 ### Commit Style
 
 - **Atomic commits**: One logical change per commit (e.g., "Add gutter pixel-based spacing" vs. "Fix various issues").
+- **Conventional commits**: Use type prefix when appropriate:
+  - `feat:` New feature (e.g., `feat: add gutter pixel-based spacing`)
+  - `fix:` Bug fix (e.g., `fix: event listener binding TypeError`)
+  - `refactor:` Code restructure without behavior change
+  - `docs:` Documentation only
+  - `style:` Formatting, whitespace (not CSS)
+  - `perf:` Performance improvement
+  - `test:` Add or update tests
+  - `chore:` Tooling, dependencies, config
 - **Descriptive messages**: Start with verb (Fix, Add, Remove, Refactor); include what changed and why if non-obvious.
 - **Example**: `"Fix event listener binding; add DrawingManager.getStrokeWidth; preserve generated strokes on empty updates"`
+- **Multi-part commits**: Use semicolons to separate related changes in one commit, but prefer splitting into separate commits when changes are independent.
 
 ### Naming
 
