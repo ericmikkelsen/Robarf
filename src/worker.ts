@@ -98,27 +98,26 @@ function generateFlowFieldJS(pathPoints: number[], gridWidth: number, gridHeight
   return result;
 }
 
-function generateFlowPathsJS(
+/**
+ * Generate parallel offset paths from a single input path.
+ * Core abstraction for creating flowing lines alongside any path.
+ * 
+ * @param pathPoints - Flat array of [x, y, x, y, ...] coordinates
+ * @param numPaths - Number of parallel paths to generate
+ * @param gutter - Base spacing in pixels between paths
+ * @param strokeWidth - Stroke width to account for in spacing
+ * @param canvasWidth - Canvas width for capping offsets
+ * @param canvasHeight - Canvas height for capping offsets
+ * @returns Flat array with path coordinates separated by [-1, -1]
+ */
+function generateParallelPaths(
   pathPoints: number[],
-  flowField: number[], 
-  gridWidth: number, 
-  gridHeight: number, 
-  cellSize: number, 
   numPaths: number,
   gutter: number,
-  strokeWidth: number
+  strokeWidth: number,
+  canvasWidth: number,
+  canvasHeight: number
 ): number[] {
-  console.log('[worker] generateFlowPathsJS input:', {
-    numPoints: pathPoints.length / 2,
-    gridWidth,
-    gridHeight,
-    cellSize,
-    numPaths,
-    gutter,
-    strokeWidth
-  });
-  rng.setSeed(42); // deterministic jitter
-
   const result: number[] = [];
   const numPoints = pathPoints.length / 2;
   if (numPoints < 2) return result;
@@ -163,32 +162,14 @@ function generateFlowPathsJS(
     smoothedDirs.push({dx, dy, px: -dy, py: dx});
   }
 
-  // Generate numPaths total lines as complete offset paths (excluding the original drawn path)
-  // So numPaths=2 means 2 additional paths, numPaths=10 means 10 additional paths, etc.
   // Spacing should account for stroke thickness to avoid overlap
-  // Effective spacing per path base includes gutter plus stroke width
   const baseSpacing = Math.max(1, gutter + strokeWidth);
-
-  // Compute canvas dimensions from grid + cellSize
-  const canvasWidth = gridWidth * cellSize;
-  const canvasHeight = gridHeight * cellSize;
   const maxRadius = 0.45 * Math.min(canvasWidth, canvasHeight); // keep within view ~45%
   
   // Distribute paths across total width but cap to keep visible
   const unclampedTotal = baseSpacing * numPaths;
   const totalWidth = Math.min(unclampedTotal, maxRadius);
   const spacingPerPath = totalWidth / Math.max(1, numPaths);
-  
-  console.log('[worker] paths config:', {
-    numPaths,
-    gutter,
-    strokeWidth,
-    baseSpacing,
-    canvasWidth,
-    canvasHeight,
-    totalWidth,
-    spacingPerPath
-  });
   
   for (let p = 0; p < numPaths; p++) {
     // Alternate sides and calculate distance based on position in distribution
@@ -209,6 +190,50 @@ function generateFlowPathsJS(
     // separator
     result.push(-1, -1);
   }
+
+  return result;
+}
+
+function generateFlowPathsJS(
+  pathPoints: number[],
+  flowField: number[], 
+  gridWidth: number, 
+  gridHeight: number, 
+  cellSize: number, 
+  numPaths: number,
+  gutter: number,
+  strokeWidth: number
+): number[] {
+  console.log('[worker] generateFlowPathsJS input:', {
+    numPoints: pathPoints.length / 2,
+    gridWidth,
+    gridHeight,
+    cellSize,
+    numPaths,
+    gutter,
+    strokeWidth
+  });
+
+  const canvasWidth = gridWidth * cellSize;
+  const canvasHeight = gridHeight * cellSize;
+  
+  console.log('[worker] paths config:', {
+    numPaths,
+    gutter,
+    strokeWidth,
+    canvasWidth,
+    canvasHeight
+  });
+  
+  // Use the abstracted parallel path generator
+  const result = generateParallelPaths(
+    pathPoints,
+    numPaths,
+    gutter,
+    strokeWidth,
+    canvasWidth,
+    canvasHeight
+  );
 
   console.log('[worker] generated flat points length:', result.length);
   return result;
