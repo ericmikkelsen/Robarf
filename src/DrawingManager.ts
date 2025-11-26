@@ -179,7 +179,10 @@ export class DrawingManager {
     // Create the human path element
     this.currentPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     this.currentPath.classList.add('human-stroke');
+    this.currentPath.setAttribute('stroke', '#ffffff');
     this.currentPath.setAttribute('stroke-width', this.strokeWidth.toString());
+    this.currentPath.setAttribute('stroke-linecap', 'round');
+    this.currentPath.setAttribute('stroke-linejoin', 'round');
     this.currentPath.setAttribute('fill', 'none');
     
     this.currentPoints = [point];
@@ -299,9 +302,9 @@ export class DrawingManager {
     }
 
     const hex = baseColor.replace('#', '');
-    const r = parseInt(hex.substr(0, 2), 16);
-    const g = parseInt(hex.substr(2, 2), 16);
-    const b = parseInt(hex.substr(4, 2), 16);
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
 
     // Interpolate between base color and random color based on randomness
     const randomR = Math.floor(Math.random() * 255);
@@ -339,8 +342,10 @@ export class DrawingManager {
   public addGeneratedPaths(group: SVGGElement, paths: number[][], shouldUpdateColors: boolean = true) {
     // If no paths were generated (e.g., transient worker issue), keep existing ones intact
     if (!paths || paths.length === 0) {
+      console.log('[DrawingManager] No paths to add, keeping existing');
       return;
     }
+    console.log(`[DrawingManager] Adding ${paths.length} generated paths, updateColors=${shouldUpdateColors}, flowColor=${this.flowStrokeColor}`);
     const existingPaths = Array.from(group.querySelectorAll('.generated-stroke')) as SVGPathElement[];
     
     paths.forEach((pathPoints, index) => {
@@ -355,6 +360,11 @@ export class DrawingManager {
       } else {
         path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.classList.add('generated-stroke');
+        // Set randomized color immediately on creation
+        const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
+        path.setAttribute('stroke', strokeColor);
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
         path.setAttribute('vector-effect', 'non-scaling-stroke');
         path.setAttribute('fill', 'none');
         
@@ -362,13 +372,19 @@ export class DrawingManager {
         const opacity = 0.6 + Math.random() * 0.3;
         path.style.opacity = opacity.toString();
         
+        // Set randomized stroke width on creation
+        const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
+        const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
+        path.setAttribute('stroke-width', randomizedWidth.toString());
+        
         group.appendChild(path);
       }
       
-      // Only update colors if requested (for throttling) or if it's a new path
-      if (shouldUpdateColors || isNewPath) {
+      // Only update colors if requested (for throttling) and not a new path
+      if (shouldUpdateColors && !isNewPath) {
         const strokeColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
         path.setAttribute('stroke', strokeColor);
+        console.log(`[DrawingManager] Path ${index}: stroke=${strokeColor}, width=${this.strokeWidth}, randomness=${this.colorRandomness}`);
         
         const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
         const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
@@ -406,6 +422,7 @@ export class DrawingManager {
       }
       
       path.setAttribute('d', pathData);
+      console.log(`[DrawingManager] Path ${index} data set: ${pathData.substring(0, 50)}... (${pathPoints.length/2} points)`);
     });
     
     // Remove excess paths if we have fewer paths now

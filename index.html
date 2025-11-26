@@ -17,9 +17,18 @@
       button { padding: 6px 10px; border: 1px solid #6a5a8d; background: #3a2a5d; color: #eee; cursor: pointer; }
       button:hover { background: #4a3a6d; }
       .canvas { transition: stroke 0.2s ease, stroke-width 0.2s ease; }
+      .human-stroke { stroke-linecap: round; stroke-linejoin: round; }
+      .generated-stroke { stroke-linecap: round; stroke-linejoin: round; }
+      .human-stroke { stroke: #ffffff; stroke-linecap: round; stroke-linejoin: round; }
+      .generated-stroke { stroke-linecap: round; stroke-linejoin: round; }
     </style>
   </head>
   <body>
+    <noscript>
+      <div style="padding: 20px; text-align: center; color: #eee;">
+        This application requires JavaScript to be enabled.
+      </div>
+    </noscript>
     <div id="app">
       <main>
         <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -34,5 +43,8 @@
       </aside>
     </div>
     <script type="module" src="/src/main.ts"></script>
+    <script nomodule>
+      document.getElementById('app').innerHTML = '<div style="padding: 20px; text-align: center; color: #eee;">This application requires a modern browser with ES module support. Please use Safari 15+, Chrome 89+, Firefox 89+, or Edge 89+.</div>';
+    </script>
   </body>
 </html>

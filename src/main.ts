@@ -205,9 +205,8 @@ class RobarfApp {
       console.log('Received', paths.length, 'paths from worker, adding to stroke group');
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
-        // Update colors every 5 frames
-        const shouldUpdateColors = this.liveGenerationFrameCount % 5 === 0;
-        this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors);
+        // Always update colors for proper randomization
+        this.drawingManager.addGeneratedPaths(lastGroup, paths, true);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {
         this.updateStatus('No stroke group available for generated paths.');
