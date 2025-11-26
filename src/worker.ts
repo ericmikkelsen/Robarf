@@ -34,8 +34,7 @@ async function loadWasm() {
     wasmModule = await instantiate(bytes);
     console.log('WASM module loaded successfully');
     console.log('Available exports:', Object.keys(wasmModule.exports));
-    console.log('generateFlowField available:', typeof wasmModule.exports.generateFlowField);
-    console.log('generateFlowPaths available:', typeof wasmModule.exports.generateFlowPaths);
+    console.log('generateParallelPaths available:', typeof wasmModule.exports.generateParallelPaths);
   } catch (error) {
     console.warn('WASM module not available, falling back to JS implementation:', error);
   }
@@ -281,39 +280,49 @@ self.addEventListener('message', async (event) => {
         const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathPoints: originalPath, gutter, strokeWidth } = data;
         let paths: number[][];
         
-        if (false && wasmModule && wasmModule.exports.generateFlowPaths) {
-          // Use WASM implementation (temporarily disabled for debugging)
-          console.log('Using WASM for flow paths generation');
-          const fieldArray = new Float64Array(field);
-          const result = wasmModule.exports.generateFlowPaths(fieldArray, gw, gh, cs, numPaths, pathLength);
-          
-          console.log('WASM result length:', result.length);
-          
-          // Convert flat array to individual paths
-          // Format: [x1, y1, x2, y2, ...] for each path (fixed length)
-          paths = [];
-          for (let pathIndex = 0; pathIndex < numPaths; pathIndex++) {
-            const path: number[] = [];
-            const startIdx = pathIndex * pathLength * 2;
-            
-            for (let step = 0; step < pathLength; step++) {
-              const idx = startIdx + step * 2;
-              if (idx + 1 < result.length) {
-                const x = result[idx];
-                const y = result[idx + 1];
-                // Only add valid points
-                if (x !== 0 || y !== 0) {
-                  path.push(x, y);
-                }
-              }
+        if (wasmModule && wasmModule.exports && typeof wasmModule.exports.generateParallelPaths === 'function') {
+          console.log('Using WASM for parallel paths generation');
+          const canvasWidth = gw * cs;
+          const canvasHeight = gh * cs;
+          const f32Points = new Float32Array(originalPath);
+          const inputPtr = (wasmModule.exports.__newArray
+            ? wasmModule.exports.__newArray(wasmModule.exports.F32Array_ID, f32Points)
+            : null);
+
+          let flatPaths: Float32Array;
+          if (inputPtr) {
+            const outPtr = wasmModule.exports.generateParallelPaths(
+              inputPtr,
+              f32Points.length,
+              numPaths,
+              gutter || 2,
+              strokeWidth || 1,
+              canvasWidth,
+              canvasHeight
+            );
+            flatPaths = wasmModule.exports.__getArray(outPtr) as Float32Array;
+            if (wasmModule.exports.__pin && wasmModule.exports.__unpin) {
+              wasmModule.exports.__unpin(inputPtr);
             }
-            
-            if (path.length >= 4) { // At least 2 points
-              paths.push(path);
+          } else {
+            console.warn('AssemblyScript loader helpers not available; falling back to JS');
+            flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1));
+          }
+
+          // Convert flat array (with -1,-1 separators) to array of paths
+          paths = [];
+          let currentPath: number[] = [];
+          for (let i = 0; i < flatPaths.length; i += 2) {
+            const x = flatPaths[i];
+            const y = flatPaths[i + 1];
+            if (x === -1 && y === -1) {
+              if (currentPath.length >= 4) paths.push(currentPath);
+              currentPath = [];
+            } else {
+              currentPath.push(x, y);
             }
           }
-          
-          console.log('Generated paths count:', paths.length);
+          if (currentPath.length >= 4) paths.push(currentPath);
         } else {
           // Use JavaScript fallback
           console.log('Using JS fallback for flow paths generation');

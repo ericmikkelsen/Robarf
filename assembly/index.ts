@@ -1,4 +1,111 @@
-// Flow field computation functions
+// AssemblyScript module: parallel path generation
+// Build with: asbuild (optimized.wasm) and serve from /optimized.wasm
+
+// Helpers to expose array IDs for the loader
+export const F32Array_ID: i32 = idof<Float32Array>();
+export const F64Array_ID: i32 = idof<Float64Array>();
+
+function minF(a: f32, b: f32): f32 { return a < b ? a : b; }
+function maxF(a: f32, b: f32): f32 { return a > b ? a : b; }
+
+// Compute smoothed perpendiculars along the path
+function computePerps(points: Float32Array): Float32Array {
+  const numPoints = points.length / 2;
+  const perps = new Float32Array(numPoints * 2);
+  const windowSize = <i32>Math.min(5, Math.floor(numPoints / 10));
+
+  for (let i = 0; i < numPoints; i++) {
+    const ixPrev = max(0, i - windowSize) * 2;
+    const ixNext = min(numPoints - 1, i + windowSize) * 2;
+    const xPrev = points[ixPrev];
+    const yPrev = points[ixPrev + 1];
+    const xNext = points[ixNext];
+    const yNext = points[ixNext + 1];
+
+    let dx = xNext - xPrev;
+    let dy = yNext - yPrev;
+    let len = Mathf.sqrt(dx * dx + dy * dy);
+    if (len == 0) len = 1;
+    dx /= len; dy /= len;
+    // perpendicular = (-dy, dx)
+    perps[i * 2] = -dy;
+    perps[i * 2 + 1] = dx;
+  }
+
+  // Smooth with a small window
+  const smoothWindow = 3;
+  const out = new Float32Array(numPoints * 2);
+  for (let i = 0; i < numPoints; i++) {
+    let sumDx: f32 = 0, sumDy: f32 = 0;
+    let count = 0;
+    for (let j = max(0, i - smoothWindow); j <= min(numPoints - 1, i + smoothWindow); j++) {
+      sumDx += perps[j * 2];
+      sumDy += perps[j * 2 + 1];
+      count++;
+    }
+    const avgDx = sumDx / count;
+    const avgDy = sumDy / count;
+    let len = Mathf.sqrt(avgDx * avgDx + avgDy * avgDy);
+    if (len == 0) len = 1;
+    out[i * 2] = avgDx / len;
+    out[i * 2 + 1] = avgDy / len;
+  }
+  return out;
+}
+
+// Exported function: generate parallel offset paths
+export function generateParallelPaths(
+  pointsPtr: usize,
+  pointsLen: i32,
+  numPaths: i32,
+  gutter: f32,
+  strokeWidth: f32,
+  canvasWidth: f32,
+  canvasHeight: f32
+): usize {
+  const points = new Float32Array(pointsPtr, pointsLen);
+  const numPoints = pointsLen / 2;
+  if (numPoints < 2 || numPaths <= 0) {
+    // Return empty Float32Array
+    const empty = new Float32Array(0);
+    return changetype<usize>(empty.buffer);
+  }
+
+  const perps = computePerps(points);
+  const baseSpacing = Mathf.max(1.0, gutter + strokeWidth);
+  const maxRadius = 0.45 * Mathf.min(canvasWidth, canvasHeight);
+  const unclampedTotal = baseSpacing * <f32>numPaths;
+  const totalWidth = Mathf.min(unclampedTotal, maxRadius);
+  const spacingPerPath: f32 = totalWidth / Mathf.max(1.0, <f32>numPaths);
+
+  // Flat output with -1,-1 separators
+  const outLen = (numPoints + 1) * 2 * numPaths; // rough upper bound
+  const result = new Float32Array(outLen);
+  let w = 0;
+
+  for (let p = 0; p < numPaths; p++) {
+    const side: f32 = (p % 2 == 0) ? 1.0 : -1.0;
+    const offsetLevel = <f32>(p / 2 | 0) + 1.0;
+    const dist = Mathf.min(spacingPerPath * offsetLevel, maxRadius);
+
+    for (let i = 0; i < numPoints; i++) {
+      const x = points[i * 2];
+      const y = points[i * 2 + 1];
+      const px = perps[i * 2];
+      const py = perps[i * 2 + 1];
+      const ox = x + px * dist * side;
+      const oy = y + py * dist * side;
+      result[w++] = ox;
+      result[w++] = oy;
+    }
+    // separator
+    result[w++] = -1.0;
+    result[w++] = -1.0;
+  }
+
+  // Return the underlying buffer pointer (loader will use __getArray)
+  return changetype<usize>(result.buffer);
+}// Flow field computation functions
 
 // Vector utility functions (not exported as class since WASM doesn't support class exports)
 function vectorLength(x: f64, y: f64): f64 {
