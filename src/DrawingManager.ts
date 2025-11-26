@@ -428,7 +428,7 @@ export class DrawingManager {
       
       // Always update path data
       // Create smooth continuous path using quadratic curves
-      const r = (n: number) => Math.round(n * 1000) / 1000;
+      const r = (n: number) => Math.round(n);
       let pathData = `M ${r(pathPoints[0])} ${r(pathPoints[1])}`;
       
       if (pathPoints.length >= 6) {
