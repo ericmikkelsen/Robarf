@@ -378,7 +378,7 @@ class DrawingControls extends HTMLElement {
       small: { strokeWidth: 4, numPaths: 3, gutter: 3 },
       medium: { strokeWidth: 8, numPaths: 6, gutter: 6 },
       large: { strokeWidth: 16, numPaths: 12, gutter: 12 },
-      huge: { strokeWidth: 32, numPaths: 24, gutter: 24 }
+      huge: { strokeWidth: 5, numPaths: 50, gutter: 24 }
     };
 
     const config = presets[preset as keyof typeof presets] || presets.medium;
