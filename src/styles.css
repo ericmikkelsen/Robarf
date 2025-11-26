@@ -18,6 +18,38 @@ main {
 aside { 
   border-top: 1px solid #4a3a6d; 
   padding: 12px; 
+  scroll-margin-top: 0;
+}
+
+#controls {
+  scroll-margin-top: 0;
+}
+
+.controls-link {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #000;
+  border: 2px solid #fff;
+  color: #fff;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  text-align: center;
+  z-index: 1000;
+  cursor: pointer;
+  line-height: 1.1;
+  padding: 2px;
+}
+
+.controls-link:hover {
+  background: #222;
 }
 
 svg { 
