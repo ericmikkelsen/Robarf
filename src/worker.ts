@@ -255,12 +255,35 @@ self.addEventListener('message', async (event) => {
         
         console.log('Flow field generation - pathPoints:', pathPoints.length, 'grid:', gridWidth, 'x', gridHeight);
         
-        if (false && wasmModule && wasmModule.exports.generateFlowField) {
-          // Use WASM implementation (temporarily disabled for debugging)
+        if (wasmModule && wasmModule.exports && typeof wasmModule.exports.generateFlowField === 'function') {
+          // Use WASM implementation
           console.log('Using WASM for flow field generation');
-          const pathArray = new Float64Array(pathPoints);
-          const result = wasmModule.exports.generateFlowField(pathArray, gridWidth, gridHeight, cellSize);
-          flowField = Array.from(result);
+          const f64Path = new Float64Array(pathPoints);
+          let inPtr = (wasmModule.exports.__newArray
+            ? wasmModule.exports.__newArray(wasmModule.exports.F64Array_ID, f64Path)
+            : null);
+          if (inPtr && wasmModule.exports.__pin) inPtr = wasmModule.exports.__pin(inPtr);
+          let outPtr = wasmModule.exports.generateFlowField(
+            inPtr || f64Path,
+            gridWidth,
+            gridHeight,
+            cellSize
+          );
+          let pinnedOut = outPtr;
+          if (wasmModule.exports.__pin) pinnedOut = wasmModule.exports.__pin(outPtr);
+          if (wasmModule.exports.__getFloat64Array) {
+            const outArr = wasmModule.exports.__getFloat64Array(pinnedOut);
+            flowField = Array.from(outArr);
+          } else if (wasmModule.exports.__getArray) {
+            flowField = wasmModule.exports.__getArray(pinnedOut) as number[];
+          } else {
+            console.warn('No typed getter for Float64Array; falling back to JS');
+            flowField = generateFlowFieldJS(pathPoints, gridWidth, gridHeight, cellSize);
+          }
+          if (wasmModule.exports.__pin && wasmModule.exports.__unpin) {
+            if (inPtr) wasmModule.exports.__unpin(inPtr);
+            wasmModule.exports.__unpin(pinnedOut);
+          }
           console.log('WASM flow field result length:', flowField.length);
         } else {
           // Use JavaScript fallback
