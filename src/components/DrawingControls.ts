@@ -171,8 +171,8 @@ class DrawingControls extends HTMLElement {
         <h3>Drawing</h3>
         <div class="form-field">
           <label for="stroke-width">Stroke Width</label>
-          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="15">
-          <div class="range-value" id="stroke-width-value">15px</div>
+          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="8">
+          <div class="range-value" id="stroke-width-value">8px</div>
         </div>
         <div class="form-field">
           <label for="background-color">Background Color</label>
@@ -198,13 +198,13 @@ class DrawingControls extends HTMLElement {
         <h3>Flow Field Tool</h3>
         <div class="form-field">
           <label for="num-paths">Flow Paths</label>
-          <input type="range" id="num-paths" class="range-input" min="2" max="100" value="10">
-          <div class="range-value" id="num-paths-value">10 paths</div>
+          <input type="range" id="num-paths" class="range-input" min="2" max="100" value="6">
+          <div class="range-value" id="num-paths-value">6 paths</div>
         </div>
         <div class="form-field">
           <label for="gutter">Gutter (px)</label>
-          <input type="range" id="gutter" class="range-input" min="1" max="50" step="1" value="10">
-          <div class="range-value" id="gutter-value">10px</div>
+          <input type="range" id="gutter" class="range-input" min="1" max="50" step="1" value="6">
+          <div class="range-value" id="gutter-value">6px</div>
         </div>
         <button id="generate-flow-field" type="button">Generate Flow</button>
       </div>
