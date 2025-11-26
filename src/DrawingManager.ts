@@ -58,8 +58,11 @@ export class DrawingManager {
   }
 
   private setupViewBox() {
+    // Ensure we have valid dimensions before setting viewBox
     const rect = this.svg.getBoundingClientRect();
-    this.svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+    const width = rect.width || window.innerWidth;
+    const height = rect.height || window.innerHeight;
+    this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   }
 
   private setupEventListeners() {
