@@ -68,7 +68,7 @@ class DrawingControls extends HTMLElement {
         
         input, select, button {
           width: 100%;
-          padding: 0.5rem;
+          padding: 1rem .25rem;
           border: 1px solid #ddd;
           border-radius: 4px;
           font-size: 0.85rem;
@@ -127,6 +127,7 @@ class DrawingControls extends HTMLElement {
           margin-bottom: 0.25rem;
           height: 32px;
           cursor: pointer;
+          box-sizing: border-box;
         }
         
         .range-input::-webkit-slider-thumb {
@@ -151,14 +152,14 @@ class DrawingControls extends HTMLElement {
           display: grid;
           grid-template-columns: repeat(4, 1fr);
           gap: 0.5rem;
-          margin-bottom: 1rem;
+          margin: 1rem 0;
         }
         
         .preset-option {
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 0.5rem;
+          padding: 1rem .25rem;
           border: 1px solid #ddd;
           border-radius: 4px;
           cursor: pointer;
