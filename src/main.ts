@@ -38,6 +38,13 @@ class RobarfApp {
       canvas.setAttribute('width', `${Math.round(rect.width)}`);
       canvas.setAttribute('height', `${Math.round(rect.height)}`);
       canvas.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+      
+      // Also set raster canvas dimensions
+      const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
+      if (rasterCanvas) {
+        rasterCanvas.width = rect.width;
+        rasterCanvas.height = rect.height;
+      }
     }, 0);
     
     this.initialize();
@@ -93,6 +100,15 @@ class RobarfApp {
     // Don't generate on completion - the last live generation already has the final state
     if (!this.autoGenerate) {
       this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see paths running parallel to your path.`);
+    } else {
+      // After stroke is complete and generation finishes, rasterize after a delay
+      setTimeout(() => {
+        const strokeGroups = this.drawingManager.getStrokeGroups();
+        if (strokeGroups.length > 0) {
+          const lastGroup = strokeGroups[strokeGroups.length - 1];
+          this.drawingManager.rasterizeStrokeGroup(lastGroup);
+        }
+      }, 500); // Wait for generation to complete
     }
   }
 
@@ -127,6 +143,10 @@ class RobarfApp {
     const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
     if (canvas) {
       canvas.style.backgroundColor = color;
+    }
+    const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
+    if (rasterCanvas) {
+      rasterCanvas.style.backgroundColor = color;
     }
   }
 
@@ -217,7 +237,6 @@ class RobarfApp {
 
       // Add paths to the most recent stroke group
       const strokeGroups = this.drawingManager.getStrokeGroups();
-      console.log('Received', paths.length, 'paths from worker, adding to stroke group');
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
         // Update colors every 25 frames during live generation
@@ -269,6 +288,7 @@ class RobarfApp {
     try {
       this.updateStatus('Generating PNG...');
       const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
+      const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
       const rect = canvas.getBoundingClientRect();
       const svgData = this.drawingManager.exportSVG();
       
@@ -290,7 +310,12 @@ class RobarfApp {
           ctx.fillStyle = bgColor;
           ctx.fillRect(0, 0, rect.width, rect.height);
           
-          // Draw the SVG on top
+          // Draw the raster canvas first (completed strokes)
+          if (rasterCanvas) {
+            ctx.drawImage(rasterCanvas, 0, 0);
+          }
+          
+          // Draw the active SVG on top (current stroke being drawn)
           ctx.drawImage(img, 0, 0, rect.width, rect.height);
           
           // Convert to PNG and download
@@ -332,6 +357,13 @@ class RobarfApp {
       canvas.setAttribute('width', `${Math.round(rect.width)}`);
       canvas.setAttribute('height', `${Math.round(rect.height)}`);
       canvas.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+      
+      // Also resize the raster canvas
+      const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
+      if (rasterCanvas) {
+        rasterCanvas.width = rect.width;
+        rasterCanvas.height = rect.height;
+      }
     }, 100);
   }
 
@@ -339,7 +371,6 @@ class RobarfApp {
     if ('updateStatus' in this.controls) {
       (this.controls as any).updateStatus(message);
     }
-    console.log('Status:', message);
   }
 
   private setGenerating(isGenerating: boolean) {

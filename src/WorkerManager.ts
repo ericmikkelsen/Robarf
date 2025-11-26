@@ -22,8 +22,6 @@ export class WorkerManager {
       } else {
         resolve(data);
       }
-    } else {
-      console.log('Worker message:', { type, data, id });
     }
   }
 

@@ -1,6 +1,8 @@
 // SVG Drawing Handler with Enhanced UX
 export class DrawingManager {
   private svg: SVGSVGElement;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
   private drawingLayer!: SVGGElement;
   private cursorLayer!: SVGGElement;
   private isDrawing = false;
@@ -9,6 +11,7 @@ export class DrawingManager {
   private cursorIndicator: SVGCircleElement | null = null;
   private currentPoints: { x: number; y: number }[] = [];
   private strokeGroups: SVGGElement[] = [];
+  private rasterizedGroups: string[] = []; // Store SVG strings for export
   private strokeWidth = 8;
   private flowStrokeColor = '#ff0000';
   private colorRandomness = 50;
@@ -16,16 +19,34 @@ export class DrawingManager {
   private gradientMode = false;
   // Drawing mode removed; always drawing
   private lastDrawTime = 0;
-  private drawingThrottle = 16; // ~60fps
+  private drawingThrottle = 8; // ~120fps for smoother drawing
   private showGrid = false;
   private strokeCounter = 0;
 
   constructor(svgElement: SVGSVGElement) {
     this.svg = svgElement;
+    
+    // Get the canvas element
+    const canvasElement = document.getElementById('raster-canvas') as HTMLCanvasElement;
+    if (!canvasElement) {
+      throw new Error('Raster canvas element not found');
+    }
+    this.canvas = canvasElement;
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Could not get 2D context from canvas');
+    }
+    this.ctx = ctx;
+    
     this.setupLayers();
     this.setupEventListeners();
     this.setupViewBox();
     this.createCursorIndicator();
+    
+    // Defer canvas setup to ensure dimensions are ready
+    setTimeout(() => {
+      this.setupCanvas();
+    }, 50);
   }
 
   private setupLayers() {
@@ -63,6 +84,17 @@ export class DrawingManager {
     const width = rect.width || window.innerWidth;
     const height = rect.height || window.innerHeight;
     this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  }
+
+  private setupCanvas() {
+    // Match canvas dimensions to SVG
+    const rect = this.svg.getBoundingClientRect();
+    this.canvas.width = rect.width;
+    this.canvas.height = rect.height;
+    
+    // Match background color
+    const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
+    this.canvas.style.backgroundColor = bgColor;
   }
 
   private setupEventListeners() {
@@ -142,6 +174,11 @@ export class DrawingManager {
     event.preventDefault();
     if (!this.isDrawing) return;
     
+    // Throttle touch move for better performance
+    const now = Date.now();
+    if (now - this.lastDrawTime < this.drawingThrottle) return;
+    
+    this.lastDrawTime = now;
     const point = this.getEventPoint(event);
     this.addPointToCurrentStroke(point);
   }
@@ -329,12 +366,68 @@ export class DrawingManager {
 
   // Drawing mode removed
 
+  public rasterizeStrokeGroup(group: SVGGElement) {
+    // Check if group is still in the DOM (user might have started a new stroke)
+    if (!group.parentNode) {
+      return;
+    }
+    
+    // Save SVG string for export
+    const svgString = new XMLSerializer().serializeToString(group);
+    this.rasterizedGroups.push(svgString);
+    
+    // Create a temporary SVG to render this group
+    const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const rect = this.svg.getBoundingClientRect();
+    tempSvg.setAttribute('width', rect.width.toString());
+    tempSvg.setAttribute('height', rect.height.toString());
+    tempSvg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+    
+    // Clone the group into temp SVG
+    const clonedGroup = group.cloneNode(true) as SVGGElement;
+    tempSvg.appendChild(clonedGroup);
+    
+    // Convert SVG to data URL
+    const svgData = new XMLSerializer().serializeToString(tempSvg);
+    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    
+    // Render to canvas
+    const img = new Image();
+    img.onload = () => {
+      this.ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      
+      // Only remove SVG group if it's still in the DOM and not the active group
+      if (group.parentNode && this.strokeGroups.includes(group)) {
+        // Don't remove if this is the most recent group (might be actively drawing)
+        const isLatestGroup = this.strokeGroups[this.strokeGroups.length - 1] === group;
+        if (!isLatestGroup) {
+          group.remove();
+          const index = this.strokeGroups.indexOf(group);
+          if (index > -1) {
+            this.strokeGroups.splice(index, 1);
+          }
+        }
+      }
+    };
+    img.onerror = () => {
+      console.error('[DrawingManager] Failed to rasterize stroke group');
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
+
   public clearCanvas() {
     this.strokeGroups.forEach(group => group.remove());
     this.strokeGroups = [];
+    this.rasterizedGroups = [];
     this.currentPath = null;
     this.currentPoints = [];
     this.isDrawing = false;
+    
+    // Clear the raster canvas
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   public getStrokeGroups(): SVGGElement[] {
@@ -350,10 +443,8 @@ export class DrawingManager {
   public addGeneratedPaths(group: SVGGElement, paths: number[][], shouldUpdateColors: boolean = true) {
     // If no paths were generated (e.g., transient worker issue), keep existing ones intact
     if (!paths || paths.length === 0) {
-      console.log('[DrawingManager] No paths to add, keeping existing');
       return;
     }
-    console.log(`[DrawingManager] Adding ${paths.length} generated paths, updateColors=${shouldUpdateColors}, flowColor=${this.flowStrokeColor}`);
     const existingPaths = Array.from(group.querySelectorAll('.generated-stroke')) as SVGPathElement[];
     
     // Prepare gradient colors if enabled (include human stroke as center)
@@ -422,7 +513,6 @@ export class DrawingManager {
         }
         const strokeColor = this.gradientMode && gradientColors ? gradientColors[colorIndex] : this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
         path.setAttribute('stroke', strokeColor);
-        console.log(`[DrawingManager] Path ${index}: stroke=${strokeColor}, width=${this.strokeWidth}, randomness=${this.colorRandomness}`);
         
         const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
         const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
@@ -461,7 +551,6 @@ export class DrawingManager {
       }
       
       path.setAttribute('d', pathData);
-      console.log(`[DrawingManager] Path ${index} data set: ${pathData.substring(0, 50)}... (${pathPoints.length/2} points)`);
     });
     
     // Remove excess paths if we have fewer paths now
@@ -523,6 +612,28 @@ export class DrawingManager {
 
   public exportSVG(): string {
     const clone = this.svg.cloneNode(true) as SVGSVGElement;
+    
+    // Add background rectangle at the beginning
+    const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
+    const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bgRect.setAttribute('width', '100%');
+    bgRect.setAttribute('height', '100%');
+    bgRect.setAttribute('fill', bgColor);
+    clone.insertBefore(bgRect, clone.firstChild);
+    
+    // Add rasterized groups back into the clone for export
+    const drawingLayer = clone.querySelector('#drawing-layer') as SVGGElement;
+    if (drawingLayer && this.rasterizedGroups.length > 0) {
+      // Parse and append each rasterized group
+      const parser = new DOMParser();
+      this.rasterizedGroups.forEach(svgString => {
+        const doc = parser.parseFromString(svgString, 'image/svg+xml');
+        const group = doc.documentElement;
+        const importedGroup = clone.ownerDocument.importNode(group, true);
+        drawingLayer.appendChild(importedGroup);
+      });
+    }
+    
     // Remove cursor and preview layers from export
     const cursorLayer = clone.querySelector('#cursor-layer');
     const previewLayer = clone.querySelector('#preview-layer');

@@ -14,9 +14,6 @@ async function loadWasm() {
     }
     const bytes = await response.arrayBuffer();
     wasmModule = await instantiate(bytes);
-    console.log('WASM module loaded successfully');
-    console.log('Available exports:', Object.keys(wasmModule.exports));
-    console.log('generateParallelPaths available:', typeof wasmModule.exports.generateParallelPaths);
   } catch (error) {
     console.warn('WASM module not available, falling back to JS implementation:', error);
   }
@@ -189,20 +186,10 @@ function generateFlowPathsJS(
   if (flowField) {
     // no-op: presence check
   }
-  console.log('[worker] generateFlowPathsJS input:', {
-    numPoints: pathPoints.length / 2,
-    gridWidth,
-    gridHeight,
-    cellSize,
-    numPaths,
-    gutter,
-    strokeWidth
-  });
-
   const canvasWidth = gridWidth * cellSize;
   const canvasHeight = gridHeight * cellSize;
   
-  console.log('[worker] paths config:', {
+  if (DEBUG) console.log('[worker] paths config:', {
     numPaths,
     gutter,
     strokeWidth,
@@ -220,7 +207,6 @@ function generateFlowPathsJS(
     canvasHeight
   );
 
-  console.log('[worker] generated flat points length:', result.length);
   return result;
 }
 
@@ -239,11 +225,8 @@ self.addEventListener('message', async (event) => {
         const { pathPoints, gridWidth, gridHeight, cellSize } = data;
         let flowField: number[];
         
-        console.log('Flow field generation - pathPoints:', pathPoints.length, 'grid:', gridWidth, 'x', gridHeight);
-        
         if (wasmModule && wasmModule.exports && typeof wasmModule.exports.generateFlowField === 'function') {
           // Use WASM implementation
-          console.log('Using WASM for flow field generation');
           const f64Path = new Float64Array(pathPoints);
           let inPtr = (wasmModule.exports.__newArray
             ? wasmModule.exports.__newArray(wasmModule.exports.F64Array_ID, f64Path)
@@ -270,12 +253,9 @@ self.addEventListener('message', async (event) => {
             if (inPtr) wasmModule.exports.__unpin(inPtr);
             wasmModule.exports.__unpin(pinnedOut);
           }
-          console.log('WASM flow field result length:', flowField.length);
         } else {
           // Use JavaScript fallback
-          console.log('Using JS fallback for flow field generation');
           flowField = generateFlowFieldJS(pathPoints, gridWidth, gridHeight, cellSize);
-          console.log('JS flow field result length:', flowField.length);
         }
         
         self.postMessage({ 
@@ -290,7 +270,6 @@ self.addEventListener('message', async (event) => {
         let paths: number[][];
         
         if (wasmModule && wasmModule.exports && typeof wasmModule.exports.generateParallelPaths === 'function') {
-          console.log('Using WASM for parallel paths generation');
           const canvasWidth = gw * cs;
           const canvasHeight = gh * cs;
           
@@ -355,7 +334,6 @@ self.addEventListener('message', async (event) => {
           }
           if (currentPath.length >= 4) paths.push(currentPath);
           const t1 = performance.now();
-          console.log(`[worker] WASM parallel paths: ${(t1-t0).toFixed(2)}ms (${paths.length} paths)`);
           if (!paths || paths.length === 0) {
             console.warn('[worker] WASM returned no paths; using JS fallback');
             const flatFallback = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1);
@@ -375,11 +353,9 @@ self.addEventListener('message', async (event) => {
           }
         } else {
           // Use JavaScript fallback
-          console.log('Using JS fallback for flow paths generation');
           const t0 = performance.now();
           const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1);
           const t1 = performance.now();
-          console.log(`[worker] JS parallel paths: ${(t1-t0).toFixed(2)}ms`);
           
           // Convert flat array (with -1,-1 separators) to array of paths
           paths = [];
@@ -404,8 +380,6 @@ self.addEventListener('message', async (event) => {
           if (currentPath.length >= 4) {
             paths.push(currentPath);
           }
-
-          console.log('[worker] deliver paths count:', paths.length);
         }
         
         self.postMessage({ 
