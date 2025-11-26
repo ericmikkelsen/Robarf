@@ -307,7 +307,9 @@ self.addEventListener('message', async (event) => {
           console.log('Using WASM for parallel paths generation');
           const canvasWidth = gw * cs;
           const canvasHeight = gh * cs;
+          
           const f32Points = new Float32Array(originalPath);
+          const t0 = performance.now();
           let inputPtr = (wasmModule.exports.__newArray
             ? wasmModule.exports.__newArray(wasmModule.exports.F32Array_ID, f32Points)
             : null);
@@ -366,6 +368,8 @@ self.addEventListener('message', async (event) => {
             }
           }
           if (currentPath.length >= 4) paths.push(currentPath);
+          const t1 = performance.now();
+          console.log(`[worker] WASM parallel paths: ${(t1-t0).toFixed(2)}ms (${paths.length} paths)`);
           if (!paths || paths.length === 0) {
             console.warn('[worker] WASM returned no paths; using JS fallback');
             const flatFallback = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1);
@@ -386,7 +390,10 @@ self.addEventListener('message', async (event) => {
         } else {
           // Use JavaScript fallback
           console.log('Using JS fallback for flow paths generation');
+          const t0 = performance.now();
           const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1);
+          const t1 = performance.now();
+          console.log(`[worker] JS parallel paths: ${(t1-t0).toFixed(2)}ms`);
           
           // Convert flat array (with -1,-1 separators) to array of paths
           paths = [];

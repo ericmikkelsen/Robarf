@@ -38,6 +38,10 @@ async function instantiate(module, imports = {}) {
       flowField = __lowerTypedArray(Float64Array, 5, 3, flowField) || __notnull();
       return __liftTypedArray(Float64Array, exports.generateFlowPaths(flowField, gridWidth, gridHeight, cellSize, numPaths, pathLength) >>> 0);
     },
+    resampleAndSmooth(pointsPtr, pointsLen, targetCount, smoothWindow) {
+      // assembly/index/resampleAndSmooth(usize, i32, i32, i32) => usize
+      return exports.resampleAndSmooth(pointsPtr, pointsLen, targetCount, smoothWindow) >>> 0;
+    },
   }, exports);
   function __liftString(pointer) {
     if (!pointer) return null;
@@ -100,6 +104,7 @@ export const {
   generateParallelPaths,
   generateFlowField,
   generateFlowPaths,
+  resampleAndSmooth,
 } = await (async url => instantiate(
   await (async () => {
     const isNodeOrBun = typeof process != "undefined" && process.versions != null && (process.versions.node != null || process.versions.bun != null);

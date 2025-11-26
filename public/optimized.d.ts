@@ -42,3 +42,12 @@ export declare function generateFlowField(pathPoints: Float64Array, gridWidth: n
  * @returns `~lib/typedarray/Float64Array`
  */
 export declare function generateFlowPaths(flowField: Float64Array, gridWidth: number, gridHeight: number, cellSize: number, numPaths: number, pathLength: number): Float64Array;
+/**
+ * assembly/index/resampleAndSmooth
+ * @param pointsPtr `usize`
+ * @param pointsLen `i32`
+ * @param targetCount `i32`
+ * @param smoothWindow `i32`
+ * @returns `usize`
+ */
+export declare function resampleAndSmooth(pointsPtr: number, pointsLen: number, targetCount: number, smoothWindow: number): number;

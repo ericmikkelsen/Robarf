@@ -105,7 +105,9 @@ export function generateParallelPaths(
 
   // Return the managed array pointer for loader __getArray
   return changetype<usize>(result);
-}// Flow field computation functions
+}
+
+// Flow field computation functions
 
 // Vector utility functions (not exported as class since WASM doesn't support class exports)
 function vectorLength(x: f64, y: f64): f64 {
@@ -322,4 +324,66 @@ export function generateFlowPaths(
   }
   
   return result;
+}
+
+// Resample and smooth a path to a target number of points
+export function resampleAndSmooth(
+  pointsPtr: usize,
+  pointsLen: i32,
+  targetCount: i32,
+  smoothWindow: i32
+): usize {
+  const points = changetype<Float32Array>(pointsPtr);
+  const n = pointsLen / 2;
+  if (n < 2 || targetCount <= 2) {
+    const empty = new Float32Array(0);
+    return changetype<usize>(empty);
+  }
+  const cum = new Float32Array(n);
+  let total: f32 = 0.0;
+  cum[0] = 0.0;
+  for (let i = 1; i < n; i++) {
+    const x0 = points[(i - 1) * 2];
+    const y0 = points[(i - 1) * 2 + 1];
+    const x1 = points[i * 2];
+    const y1 = points[i * 2 + 1];
+    const dx: f32 = <f32>(x1 - x0);
+    const dy: f32 = <f32>(y1 - y0);
+    const d: f32 = <f32>Mathf.sqrt(dx * dx + dy * dy);
+    total += d;
+    cum[i] = total;
+  }
+  const out = new Float32Array(targetCount * 2);
+  for (let k = 0; k < targetCount; k++) {
+    const tDist: f32 = (<f32>k) * (total / <f32>(targetCount - 1));
+    let idx = 0;
+    while (idx < n - 1 && cum[idx + 1] < tDist) idx++;
+    const segStart = cum[idx];
+    const segLen = cum[idx + 1] - segStart;
+    const alpha: f32 = segLen > 0.0 ? (tDist - segStart) / segLen : 0.0;
+    const x0 = points[idx * 2];
+    const y0 = points[idx * 2 + 1];
+    const x1 = points[(idx + 1) * 2];
+    const y1 = points[(idx + 1) * 2 + 1];
+    const rx: f32 = <f32>(x0 + (x1 - x0) * alpha);
+    const ry: f32 = <f32>(y0 + (y1 - y0) * alpha);
+    out[k * 2] = rx;
+    out[k * 2 + 1] = ry;
+  }
+  const win = smoothWindow > 0 ? smoothWindow : 1;
+  const sm = new Float32Array(targetCount * 2);
+  for (let i = 0; i < targetCount; i++) {
+    let sx: f32 = 0.0, sy: f32 = 0.0;
+    let cnt: i32 = 0;
+    const a = max(0, i - win);
+    const b = min(targetCount - 1, i + win);
+    for (let j = a; j <= b; j++) {
+      sx += out[j * 2];
+      sy += out[j * 2 + 1];
+      cnt++;
+    }
+    sm[i * 2] = sx / <f32>cnt;
+    sm[i * 2 + 1] = sy / <f32>cnt;
+  }
+  return changetype<usize>(sm);
 }
