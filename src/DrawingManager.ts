@@ -11,7 +11,7 @@ export class DrawingManager {
   private cursorIndicator: SVGCircleElement | null = null;
   private currentPoints: { x: number; y: number }[] = [];
   private strokeGroups: SVGGElement[] = [];
-  private rasterizedGroups: string[] = []; // Store SVG strings for export
+  private rasterizedGroups: Array<{ svg: string; width: number; height: number }> = []; // Store group SVG and original dims for export/redraw
   private strokeWidth = 8;
   private flowStrokeColor = '#ff0000';
   private colorRandomness = 50;
@@ -22,6 +22,7 @@ export class DrawingManager {
   private drawingThrottle = 8; // ~120fps for smoother drawing
   private showGrid = false;
   private strokeCounter = 0;
+  private redrawSeq = 0;
 
   constructor(svgElement: SVGSVGElement) {
     this.svg = svgElement;
@@ -207,6 +208,15 @@ export class DrawingManager {
   // Erase mode removed
 
   private startNewStroke(point: { x: number; y: number }) {
+    // Rasterize the previous stroke group if there is one
+    if (this.strokeGroups.length > 0) {
+      const previousGroup = this.strokeGroups[this.strokeGroups.length - 1];
+      // Use a small delay to ensure the previous stroke is fully rendered
+      setTimeout(() => {
+        this.rasterizeStrokeGroup(previousGroup);
+      }, 100);
+    }
+    
     // Create a new group for this stroke
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.classList.add('stroke-group');
@@ -372,15 +382,10 @@ export class DrawingManager {
       return;
     }
     
-    // Don't rasterize if this is the most recent group (might be actively drawing)
-    const isLatestGroup = this.strokeGroups[this.strokeGroups.length - 1] === group;
-    if (isLatestGroup) {
-      return;
-    }
-    
-    // Save SVG string for export
+    // Save SVG string for export + original dimensions for proper scaling later
+    const rect = this.svg.getBoundingClientRect();
     const svgString = new XMLSerializer().serializeToString(group);
-    this.rasterizedGroups.push(svgString);
+    this.rasterizedGroups.push({ svg: svgString, width: rect.width, height: rect.height });
     
     // Start fade transition immediately
     group.style.transition = 'opacity 0.15s ease-out';
@@ -388,13 +393,14 @@ export class DrawingManager {
     
     // Create a temporary SVG to render this group
     const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const rect = this.svg.getBoundingClientRect();
     tempSvg.setAttribute('width', rect.width.toString());
     tempSvg.setAttribute('height', rect.height.toString());
     tempSvg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+    tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     
-    // Clone the group into temp SVG
+    // Clone the group into temp SVG (reset opacity for rendering)
     const clonedGroup = group.cloneNode(true) as SVGGElement;
+    clonedGroup.style.opacity = '1'; // Ensure full opacity for canvas render
     tempSvg.appendChild(clonedGroup);
     
     // Convert SVG to data URL
@@ -407,23 +413,100 @@ export class DrawingManager {
     img.onload = () => {
       this.ctx.drawImage(img, 0, 0);
       URL.revokeObjectURL(url);
-      
-      // Remove after fade completes
-      setTimeout(() => {
-        if (group.parentNode) {
-          group.remove();
-          const index = this.strokeGroups.indexOf(group);
-          if (index > -1) {
-            this.strokeGroups.splice(index, 1);
-          }
-        }
-      }, 150);
     };
     img.onerror = () => {
       console.error('[DrawingManager] Failed to rasterize stroke group');
       URL.revokeObjectURL(url);
     };
     img.src = url;
+    
+    // Remove after fade completes (independent of image load)
+    setTimeout(() => {
+      if (group.parentNode) {
+        group.remove();
+        const index = this.strokeGroups.indexOf(group);
+        if (index > -1) {
+          this.strokeGroups.splice(index, 1);
+        }
+      }
+    }, 150);
+  }
+
+  // Resize raster canvas and redraw all previously rasterized groups without distortion
+  public resizeAndRedraw(width: number, height: number) {
+    // First, absorb any live SVG groups into rasterized storage so everything redraws uniformly
+    this.absorbLiveGroupsToRasterized();
+
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.ctx.clearRect(0, 0, width, height);
+    const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
+    this.ctx.fillStyle = bgColor;
+    this.ctx.fillRect(0, 0, width, height);
+    this.redrawSeq++;
+    const seq = this.redrawSeq;
+    this.redrawRasterizedToCanvas(seq, width, height);
+  }
+
+  private absorbLiveGroupsToRasterized() {
+    if (!this.strokeGroups.length) return;
+    const rect = this.svg.getBoundingClientRect();
+    const groups = this.strokeGroups.slice();
+    groups.forEach(group => {
+      if (!group.parentNode) return;
+      // Serialize current group and store with current dimensions
+      const svgString = new XMLSerializer().serializeToString(group);
+      this.rasterizedGroups.push({ svg: svgString, width: rect.width, height: rect.height });
+      // Remove from DOM and from strokeGroups
+      group.remove();
+      const idx = this.strokeGroups.indexOf(group);
+      if (idx > -1) this.strokeGroups.splice(idx, 1);
+    });
+  }
+
+  private redrawRasterizedToCanvas(seq: number, targetWidth: number, targetHeight: number) {
+    const items = this.rasterizedGroups.slice();
+    const drawNext = (i: number) => {
+      if (i >= items.length) return;
+      const item = items[i];
+      // Wrap stored group in its original sized SVG, then scale when drawing
+      const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      tempSvg.setAttribute('width', item.width.toString());
+      tempSvg.setAttribute('height', item.height.toString());
+      tempSvg.setAttribute('viewBox', `0 0 ${item.width} ${item.height}`);
+      tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(item.svg, 'image/svg+xml');
+      const groupEl = doc.documentElement; // expected <g>
+      const imported = tempSvg.ownerDocument?.importNode
+        ? tempSvg.ownerDocument.importNode(groupEl, true)
+        : groupEl.cloneNode(true);
+      tempSvg.appendChild(imported);
+
+      const svgData = new XMLSerializer().serializeToString(tempSvg);
+      const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        // Skip if a newer redraw started
+        if (seq !== this.redrawSeq) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        // Draw scaled to new canvas size (uniformly with current canvas aspect)
+        this.ctx.drawImage(img, 0, 0, item.width, item.height, 0, 0, targetWidth, targetHeight);
+        URL.revokeObjectURL(url);
+        drawNext(i + 1);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        drawNext(i + 1);
+      };
+      img.src = url;
+    };
+
+    drawNext(0);
   }
 
   public clearCanvas() {
@@ -634,8 +717,8 @@ export class DrawingManager {
     if (drawingLayer && this.rasterizedGroups.length > 0) {
       // Parse and append each rasterized group
       const parser = new DOMParser();
-      this.rasterizedGroups.forEach(svgString => {
-        const doc = parser.parseFromString(svgString, 'image/svg+xml');
+      this.rasterizedGroups.forEach(item => {
+        const doc = parser.parseFromString(item.svg, 'image/svg+xml');
         const group = doc.documentElement;
         const importedGroup = clone.ownerDocument.importNode(group, true);
         drawingLayer.appendChild(importedGroup);

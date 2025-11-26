@@ -100,15 +100,6 @@ class RobarfApp {
     // Don't generate on completion - the last live generation already has the final state
     if (!this.autoGenerate) {
       this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see paths running parallel to your path.`);
-    } else {
-      // After stroke is complete and generation finishes, rasterize after a delay
-      setTimeout(() => {
-        const strokeGroups = this.drawingManager.getStrokeGroups();
-        if (strokeGroups.length > 0) {
-          const lastGroup = strokeGroups[strokeGroups.length - 1];
-          this.drawingManager.rasterizeStrokeGroup(lastGroup);
-        }
-      }, 500); // Wait for generation to complete
     }
   }
 
@@ -357,12 +348,10 @@ class RobarfApp {
       canvas.setAttribute('width', `${Math.round(rect.width)}`);
       canvas.setAttribute('height', `${Math.round(rect.height)}`);
       canvas.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
-      
-      // Also resize the raster canvas
-      const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
-      if (rasterCanvas) {
-        rasterCanvas.width = rect.width;
-        rasterCanvas.height = rect.height;
+
+      // Ask DrawingManager to resize raster canvas and redraw rasterized groups from source SVG
+      if (this.drawingManager) {
+        this.drawingManager.resizeAndRedraw(Math.round(rect.width), Math.round(rect.height));
       }
     }, 100);
   }
