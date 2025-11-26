@@ -67,6 +67,7 @@ class RobarfApp {
     this.controls.addEventListener('gradient-colors-toggle', (e: Event) => this.handleGradientColorsToggle(e as CustomEvent));
     this.controls.addEventListener('clear-canvas', () => this.handleClearCanvas());
     this.controls.addEventListener('export-svg', () => this.handleExportSvg());
+    this.controls.addEventListener('save-png', () => this.handleSavePng());
 
     // Window resize
     window.addEventListener('resize', this.handleResize.bind(this));
@@ -257,6 +258,65 @@ class RobarfApp {
     } catch (error) {
       console.error('Export failed:', error);
       this.updateStatus('Export failed.');
+    }
+  }
+
+  private async handleSavePng() {
+    try {
+      this.updateStatus('Generating PNG...');
+      const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
+      const rect = canvas.getBoundingClientRect();
+      const svgData = this.drawingManager.exportSVG();
+      
+      // Create an image from the SVG
+      const img = new Image();
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      
+      img.onload = () => {
+        // Create a canvas to render the image
+        const pngCanvas = document.createElement('canvas');
+        pngCanvas.width = rect.width;
+        pngCanvas.height = rect.height;
+        const ctx = pngCanvas.getContext('2d');
+        
+        if (ctx) {
+          // Fill background color first
+          const bgColor = canvas.style.backgroundColor || '#2a1a3d';
+          ctx.fillStyle = bgColor;
+          ctx.fillRect(0, 0, rect.width, rect.height);
+          
+          // Draw the SVG on top
+          ctx.drawImage(img, 0, 0, rect.width, rect.height);
+          
+          // Convert to PNG and download
+          pngCanvas.toBlob((blob) => {
+            if (blob) {
+              const pngUrl = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = pngUrl;
+              link.download = `robarf-artwork-${Date.now()}.png`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(pngUrl);
+              this.updateStatus('PNG saved successfully.');
+            }
+          }, 'image/png');
+        }
+        
+        URL.revokeObjectURL(url);
+      };
+      
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        this.updateStatus('PNG export failed.');
+      };
+      
+      img.src = url;
+    } catch (error) {
+      console.error('PNG export failed:', error);
+      this.updateStatus('PNG export failed.');
     }
   }
 

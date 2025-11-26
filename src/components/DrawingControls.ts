@@ -194,10 +194,11 @@ class DrawingControls extends HTMLElement {
         }
       </style>
       
-      <div class="button-group" style="grid-template-columns: 1fr 1fr 1fr 1fr;">
+      <div class="button-group" style="grid-template-columns: 1fr 1fr 1fr 1fr 1fr;">
         <input type="color" id="background-color" value="#2C1376" title="Background Color">
         <input type="color" id="flow-stroke-color" value="#ff0000" title="Stroke Color">
         <button id="export-svg" type="button">Export</button>
+        <button id="save-png" type="button">Save PNG</button>
         <button id="clear-canvas" type="button">Clear</button>
       </div>
       
@@ -357,6 +358,11 @@ class DrawingControls extends HTMLElement {
     const exportBtn = this.shadowRoot.getElementById('export-svg') as HTMLButtonElement;
     exportBtn?.addEventListener('click', () => {
       this.dispatchEvent(new CustomEvent('export-svg'));
+    });
+
+    const savePngBtn = this.shadowRoot.getElementById('save-png') as HTMLButtonElement;
+    savePngBtn?.addEventListener('click', () => {
+      this.dispatchEvent(new CustomEvent('save-png'));
     });
 
     // Preset buttons
