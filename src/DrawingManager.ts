@@ -372,9 +372,19 @@ export class DrawingManager {
       return;
     }
     
+    // Don't rasterize if this is the most recent group (might be actively drawing)
+    const isLatestGroup = this.strokeGroups[this.strokeGroups.length - 1] === group;
+    if (isLatestGroup) {
+      return;
+    }
+    
     // Save SVG string for export
     const svgString = new XMLSerializer().serializeToString(group);
     this.rasterizedGroups.push(svgString);
+    
+    // Start fade transition immediately
+    group.style.transition = 'opacity 0.15s ease-out';
+    group.style.opacity = '0';
     
     // Create a temporary SVG to render this group
     const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -398,18 +408,16 @@ export class DrawingManager {
       this.ctx.drawImage(img, 0, 0);
       URL.revokeObjectURL(url);
       
-      // Only remove SVG group if it's still in the DOM and not the active group
-      if (group.parentNode && this.strokeGroups.includes(group)) {
-        // Don't remove if this is the most recent group (might be actively drawing)
-        const isLatestGroup = this.strokeGroups[this.strokeGroups.length - 1] === group;
-        if (!isLatestGroup) {
+      // Remove after fade completes
+      setTimeout(() => {
+        if (group.parentNode) {
           group.remove();
           const index = this.strokeGroups.indexOf(group);
           if (index > -1) {
             this.strokeGroups.splice(index, 1);
           }
         }
-      }
+      }, 150);
     };
     img.onerror = () => {
       console.error('[DrawingManager] Failed to rasterize stroke group');
