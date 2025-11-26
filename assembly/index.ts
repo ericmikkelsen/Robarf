@@ -33,19 +33,19 @@ function computePerps(points: Float32Array): Float32Array {
   }
 
   // Smooth with a small window
-  const smoothWindow = 3;
+  const smoothWindow: i32 = 3;
   const out = new Float32Array(numPoints * 2);
   for (let i = 0; i < numPoints; i++) {
-    let sumDx: f32 = 0, sumDy: f32 = 0;
-    let count = 0;
+    let sumDx: f32 = 0.0, sumDy: f32 = 0.0;
+    let count: i32 = 0;
     for (let j = max(0, i - smoothWindow); j <= min(numPoints - 1, i + smoothWindow); j++) {
       sumDx += perps[j * 2];
       sumDy += perps[j * 2 + 1];
       count++;
     }
-    const avgDx = sumDx / count;
-    const avgDy = sumDy / count;
-    let len = Mathf.sqrt(avgDx * avgDx + avgDy * avgDy);
+    const avgDx: f32 = sumDx / <f32>count;
+    const avgDy: f32 = sumDy / <f32>count;
+    let len: f32 = <f32>Mathf.sqrt(avgDx * avgDx + avgDy * avgDy);
     if (len == 0) len = 1;
     out[i * 2] = avgDx / len;
     out[i * 2 + 1] = avgDy / len;
@@ -63,19 +63,19 @@ export function generateParallelPaths(
   canvasWidth: f32,
   canvasHeight: f32
 ): usize {
-  const points = new Float32Array(pointsPtr, pointsLen);
+  const points = changetype<Float32Array>(pointsPtr);
   const numPoints = pointsLen / 2;
   if (numPoints < 2 || numPaths <= 0) {
-    // Return empty Float32Array
+    // Return empty Float32Array (return array pointer, not buffer)
     const empty = new Float32Array(0);
-    return changetype<usize>(empty.buffer);
+    return changetype<usize>(empty);
   }
 
   const perps = computePerps(points);
-  const baseSpacing = Mathf.max(1.0, gutter + strokeWidth);
-  const maxRadius = 0.45 * Mathf.min(canvasWidth, canvasHeight);
-  const unclampedTotal = baseSpacing * <f32>numPaths;
-  const totalWidth = Mathf.min(unclampedTotal, maxRadius);
+  const baseSpacing: f32 = Mathf.max(1.0, gutter + strokeWidth);
+  const maxRadius: f32 = <f32>(0.45) * Mathf.min(canvasWidth, canvasHeight);
+  const unclampedTotal: f32 = baseSpacing * <f32>numPaths;
+  const totalWidth: f32 = Mathf.min(unclampedTotal, maxRadius);
   const spacingPerPath: f32 = totalWidth / Mathf.max(1.0, <f32>numPaths);
 
   // Flat output with -1,-1 separators
@@ -85,8 +85,8 @@ export function generateParallelPaths(
 
   for (let p = 0; p < numPaths; p++) {
     const side: f32 = (p % 2 == 0) ? 1.0 : -1.0;
-    const offsetLevel = <f32>(p / 2 | 0) + 1.0;
-    const dist = Mathf.min(spacingPerPath * offsetLevel, maxRadius);
+    const offsetLevel: f32 = <f32>(p / 2 | 0) + 1.0;
+    const dist: f32 = Mathf.min(spacingPerPath * offsetLevel, maxRadius);
 
     for (let i = 0; i < numPoints; i++) {
       const x = points[i * 2];
@@ -103,8 +103,8 @@ export function generateParallelPaths(
     result[w++] = -1.0;
   }
 
-  // Return the underlying buffer pointer (loader will use __getArray)
-  return changetype<usize>(result.buffer);
+  // Return the managed array pointer for loader __getArray
+  return changetype<usize>(result);
 }// Flow field computation functions
 
 // Vector utility functions (not exported as class since WASM doesn't support class exports)

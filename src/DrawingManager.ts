@@ -180,6 +180,7 @@ export class DrawingManager {
     this.currentPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     this.currentPath.classList.add('human-stroke');
     this.currentPath.setAttribute('stroke-width', this.strokeWidth.toString());
+    this.currentPath.setAttribute('fill', 'none');
     
     this.currentPoints = [point];
     group.appendChild(this.currentPath);

@@ -26,6 +26,11 @@ class RobarfApp {
       throw new Error('Required elements not found');
     }
 
+    // Set explicit pixel dimensions on the SVG to match viewport
+    const rect = canvas.getBoundingClientRect();
+    canvas.setAttribute('width', `${Math.round(rect.width)}`);
+    canvas.setAttribute('height', `${Math.round(rect.height)}`);
+
     this.drawingManager = new DrawingManager(canvas);
     this.workerManager = new WorkerManager();
     this.controls = controls;
@@ -250,6 +255,8 @@ class RobarfApp {
     setTimeout(() => {
       const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
       const rect = canvas.getBoundingClientRect();
+      canvas.setAttribute('width', `${Math.round(rect.width)}`);
+      canvas.setAttribute('height', `${Math.round(rect.height)}`);
       canvas.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
     }, 100);
   }

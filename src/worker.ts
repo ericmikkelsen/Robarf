@@ -285,9 +285,13 @@ self.addEventListener('message', async (event) => {
           const canvasWidth = gw * cs;
           const canvasHeight = gh * cs;
           const f32Points = new Float32Array(originalPath);
-          const inputPtr = (wasmModule.exports.__newArray
+          let inputPtr = (wasmModule.exports.__newArray
             ? wasmModule.exports.__newArray(wasmModule.exports.F32Array_ID, f32Points)
             : null);
+          // Pin the input array before calling into WASM to prevent GC moving it
+          if (inputPtr && wasmModule.exports.__pin) {
+            inputPtr = wasmModule.exports.__pin(inputPtr);
+          }
 
           let flatPaths: Float32Array;
           if (inputPtr) {
@@ -300,9 +304,25 @@ self.addEventListener('message', async (event) => {
               canvasWidth,
               canvasHeight
             );
-            flatPaths = wasmModule.exports.__getArray(outPtr) as Float32Array;
+            // Pin the returned array while reading to prevent GC aborts
+            let pinnedPtr = outPtr;
+            if (wasmModule.exports.__pin) {
+              pinnedPtr = wasmModule.exports.__pin(outPtr);
+            }
+            // Prefer typed getter if available to avoid type flags errors
+            if (wasmModule.exports.__getFloat32Array) {
+              flatPaths = wasmModule.exports.__getFloat32Array(pinnedPtr);
+            } else if (wasmModule.exports.__getArray) {
+              const arr = wasmModule.exports.__getArray(pinnedPtr) as number[];
+              flatPaths = new Float32Array(arr);
+            } else {
+              console.warn('No __getFloat32Array or __getArray available; falling back to JS');
+              flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1));
+            }
             if (wasmModule.exports.__pin && wasmModule.exports.__unpin) {
-              wasmModule.exports.__unpin(inputPtr);
+              // Unpin both input and output pointers after reading
+              if (inputPtr) wasmModule.exports.__unpin(inputPtr);
+              wasmModule.exports.__unpin(pinnedPtr);
             }
           } else {
             console.warn('AssemblyScript loader helpers not available; falling back to JS');
@@ -323,6 +343,23 @@ self.addEventListener('message', async (event) => {
             }
           }
           if (currentPath.length >= 4) paths.push(currentPath);
+          if (!paths || paths.length === 0) {
+            console.warn('[worker] WASM returned no paths; using JS fallback');
+            const flatFallback = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1);
+            paths = [];
+            currentPath = [];
+            for (let i = 0; i < flatFallback.length; i += 2) {
+              const x = flatFallback[i];
+              const y = flatFallback[i + 1];
+              if (x === -1 && y === -1) {
+                if (currentPath.length >= 4) paths.push(currentPath);
+                currentPath = [];
+              } else {
+                currentPath.push(x, y);
+              }
+            }
+            if (currentPath.length >= 4) paths.push(currentPath);
+          }
         } else {
           // Use JavaScript fallback
           console.log('Using JS fallback for flow paths generation');

@@ -1,14 +1,13 @@
 {
   "targets": {
-    "release": {
+    "optimized": {
       "outFile": "public/optimized.wasm",
       "textFile": "public/optimized.wat",
       "bindings": "esm",
-      "sourceMap": true,
-      "optimize": true
+      "sourceMap": false,
+      "optimizeLevel": 3,
+      "shrinkLevel": 1,
+      "noAssert": true
     }
-  },
-  "options": {
-    "bindings": "esm"
   }
 }

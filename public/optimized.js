@@ -24,14 +24,18 @@ async function instantiate(module, imports = {}) {
   const { exports } = await WebAssembly.instantiate(module, adaptedImports);
   const memory = exports.memory || imports.env.memory;
   const adaptedExports = Object.setPrototypeOf({
+    generateParallelPaths(pointsPtr, pointsLen, numPaths, gutter, strokeWidth, canvasWidth, canvasHeight) {
+      // assembly/index/generateParallelPaths(usize, i32, i32, f32, f32, f32, f32) => usize
+      return exports.generateParallelPaths(pointsPtr, pointsLen, numPaths, gutter, strokeWidth, canvasWidth, canvasHeight) >>> 0;
+    },
     generateFlowField(pathPoints, gridWidth, gridHeight, cellSize) {
       // assembly/index/generateFlowField(~lib/typedarray/Float64Array, i32, i32, f64) => ~lib/typedarray/Float64Array
-      pathPoints = __lowerTypedArray(Float64Array, 4, 3, pathPoints) || __notnull();
+      pathPoints = __lowerTypedArray(Float64Array, 5, 3, pathPoints) || __notnull();
       return __liftTypedArray(Float64Array, exports.generateFlowField(pathPoints, gridWidth, gridHeight, cellSize) >>> 0);
     },
     generateFlowPaths(flowField, gridWidth, gridHeight, cellSize, numPaths, pathLength) {
       // assembly/index/generateFlowPaths(~lib/typedarray/Float64Array, i32, i32, f64, i32, i32) => ~lib/typedarray/Float64Array
-      flowField = __lowerTypedArray(Float64Array, 4, 3, flowField) || __notnull();
+      flowField = __lowerTypedArray(Float64Array, 5, 3, flowField) || __notnull();
       return __liftTypedArray(Float64Array, exports.generateFlowPaths(flowField, gridWidth, gridHeight, cellSize, numPaths, pathLength) >>> 0);
     },
   }, exports);
@@ -91,6 +95,9 @@ async function instantiate(module, imports = {}) {
 }
 export const {
   memory,
+  F32Array_ID,
+  F64Array_ID,
+  generateParallelPaths,
   generateFlowField,
   generateFlowPaths,
 } = await (async url => instantiate(

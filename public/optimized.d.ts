@@ -1,5 +1,27 @@
 /** Exported memory */
 export declare const memory: WebAssembly.Memory;
+/** assembly/index/F32Array_ID */
+export declare const F32Array_ID: {
+  /** @type `i32` */
+  get value(): number
+};
+/** assembly/index/F64Array_ID */
+export declare const F64Array_ID: {
+  /** @type `i32` */
+  get value(): number
+};
+/**
+ * assembly/index/generateParallelPaths
+ * @param pointsPtr `usize`
+ * @param pointsLen `i32`
+ * @param numPaths `i32`
+ * @param gutter `f32`
+ * @param strokeWidth `f32`
+ * @param canvasWidth `f32`
+ * @param canvasHeight `f32`
+ * @returns `usize`
+ */
+export declare function generateParallelPaths(pointsPtr: number, pointsLen: number, numPaths: number, gutter: number, strokeWidth: number, canvasWidth: number, canvasHeight: number): number;
 /**
  * assembly/index/generateFlowField
  * @param pathPoints `~lib/typedarray/Float64Array`
