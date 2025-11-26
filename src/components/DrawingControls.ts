@@ -9,6 +9,28 @@ class DrawingControls extends HTMLElement {
     this.render();
     this.setupEventListeners();
     this.initializeColors();
+    // Default to Huge preset and gradient enabled
+    const hugeOption = this.shadowRoot?.querySelector('.preset-option[data-preset="huge"]') as HTMLElement | null;
+    if (hugeOption) {
+      this.applyPreset('huge');
+    }
+    const gradientColors = this.shadowRoot?.getElementById('gradient-colors') as HTMLInputElement | null;
+    if (gradientColors) {
+      // Defer initial dispatches to ensure listeners are bound in main
+      setTimeout(() => {
+        this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
+          detail: { enabled: true }
+        }));
+        // Also re-dispatch current stroke width and flow field settings
+        const strokeWidth = this.shadowRoot?.getElementById('stroke-width') as HTMLInputElement | null;
+        if (strokeWidth) {
+          this.dispatchEvent(new CustomEvent('stroke-width-change', {
+            detail: { value: parseInt(strokeWidth.value) }
+          }));
+        }
+        this.dispatchFlowFieldSettingsUpdate();
+      }, 0);
+    }
   }
 
   
@@ -208,16 +230,16 @@ class DrawingControls extends HTMLElement {
           <input type="radio" name="preset" value="small">
           Small
         </label>
-        <label class="preset-option active" data-preset="medium">
-          <input type="radio" name="preset" value="medium" checked>
+        <label class="preset-option" data-preset="medium">
+          <input type="radio" name="preset" value="medium">
           Medium
         </label>
         <label class="preset-option" data-preset="large">
           <input type="radio" name="preset" value="large">
           Large
         </label>
-        <label class="preset-option" data-preset="huge">
-          <input type="radio" name="preset" value="huge">
+        <label class="preset-option active" data-preset="huge">
+          <input type="radio" name="preset" value="huge" checked>
           Huge
         </label>
       </div>
@@ -231,7 +253,7 @@ class DrawingControls extends HTMLElement {
         </div>
         <div class="form-field">
           <label for="gradient-colors">
-            <input type="checkbox" id="gradient-colors" />
+            <input type="checkbox" id="gradient-colors" checked />
             Use gradient colors
           </label>
         </div>
