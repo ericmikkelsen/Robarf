@@ -179,7 +179,9 @@ export class DrawingManager {
     // Create the human path element
     this.currentPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     this.currentPath.classList.add('human-stroke');
-    this.currentPath.setAttribute('stroke', '#ffffff');
+    // Use randomized color for human stroke
+    const humanColor = this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
+    this.currentPath.setAttribute('stroke', humanColor);
     this.currentPath.setAttribute('stroke-width', this.strokeWidth.toString());
     this.currentPath.setAttribute('stroke-linecap', 'round');
     this.currentPath.setAttribute('stroke-linejoin', 'round');

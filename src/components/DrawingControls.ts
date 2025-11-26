@@ -110,6 +110,11 @@ class DrawingControls extends HTMLElement {
           margin-right: 0.5rem;
         }
         
+        input[type="color"] {
+          height: 48px;
+          cursor: pointer;
+        }
+        
         label:has(input[type="checkbox"]) {
           display: flex;
           align-items: center;
@@ -183,13 +188,15 @@ class DrawingControls extends HTMLElement {
       
       <div class="control-group">
         <h3>Color</h3>
-        <div class="form-field">
-          <label for="background-color">Background Color</label>
-          <input type="color" id="background-color" value="#2C1376">
-        </div>
-        <div class="form-field">
-          <label for="flow-stroke-color">Flow Stroke Color</label>
-          <input type="color" id="flow-stroke-color" value="#ff0000">
+        <div class="button-group">
+          <div class="form-field">
+            <label for="background-color">Background Color</label>
+            <input type="color" id="background-color" value="#2C1376">
+          </div>
+          <div class="form-field">
+            <label for="flow-stroke-color">Flow Stroke Color</label>
+            <input type="color" id="flow-stroke-color" value="#ff0000">
+          </div>
         </div>
         <div class="form-field">
           <label for="color-randomness">Color Randomness</label>
