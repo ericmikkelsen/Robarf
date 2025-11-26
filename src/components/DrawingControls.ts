@@ -199,39 +199,19 @@ class DrawingControls extends HTMLElement {
           <input type="range" id="stroke-randomness" class="range-input" min="0" max="100" value="50">
           <div class="range-value" id="stroke-randomness-value">50%</div>
         </div>
-        <div class="form-field">
-          <label>
-            <input type="checkbox" id="show-grid"> Show Grid
-          </label>
-        </div>
       </div>
       
       <div class="control-group">
         <h3>Flow Field Tool</h3>
-        <div class="form-field">
-          <label for="grid-size">Grid Resolution</label>
-          <input type="range" id="grid-size" class="range-input" min="10" max="50" value="20">
-          <div class="range-value" id="grid-size-value">20x20</div>
-        </div>
         <div class="form-field">
           <label for="num-paths">Flow Paths</label>
           <input type="range" id="num-paths" class="range-input" min="2" max="100" value="10">
           <div class="range-value" id="num-paths-value">10 paths</div>
         </div>
         <div class="form-field">
-          <label for="flow-strength">Flow Distance</label>
-          <input type="range" id="flow-strength" class="range-input" min="1" max="5" step="0.5" value="3">
-          <div class="range-value" id="flow-strength-value">3</div>
-        </div>
-        <div class="form-field">
-          <label for="path-length">Stream Length</label>
-          <input type="range" id="path-length" class="range-input" min="20" max="300" value="100">
-          <div class="range-value" id="path-length-value">100 steps</div>
-        </div>
-        <div class="form-field">
-          <label for="flow-proximity">Flow Proximity</label>
-          <input type="range" id="flow-proximity" class="range-input" min="0.5" max="5" step="0.5" value="1">
-          <div class="range-value" id="flow-proximity-value">1x</div>
+          <label for="gutter">Gutter (px)</label>
+          <input type="range" id="gutter" class="range-input" min="1" max="50" step="1" value="10">
+          <div class="range-value" id="gutter-value">10px</div>
         </div>
         <button id="generate-flow-field" type="button">Generate Flow</button>
       </div>
@@ -264,8 +244,8 @@ class DrawingControls extends HTMLElement {
     const pathLengthValue = this.shadowRoot.getElementById('path-length-value');
     const flowStrength = this.shadowRoot.getElementById('flow-strength') as HTMLInputElement;
     const flowStrengthValue = this.shadowRoot.getElementById('flow-strength-value');
-    const flowProximity = this.shadowRoot.getElementById('flow-proximity') as HTMLInputElement;
-    const flowProximityValue = this.shadowRoot.getElementById('flow-proximity-value');
+    const gutter = this.shadowRoot.getElementById('gutter') as HTMLInputElement;
+    const gutterValue = this.shadowRoot.getElementById('gutter-value');
     const colorRandomness = this.shadowRoot.getElementById('color-randomness') as HTMLInputElement;
     const colorRandomnessValue = this.shadowRoot.getElementById('color-randomness-value');
     const strokeRandomness = this.shadowRoot.getElementById('stroke-randomness') as HTMLInputElement;
@@ -287,16 +267,8 @@ class DrawingControls extends HTMLElement {
       this.dispatchFlowFieldSettingsUpdate();
     });
 
-    pathLength?.addEventListener('input', () => {
-      if (pathLengthValue) pathLengthValue.textContent = `${pathLength.value} steps`;
-    });
-
-    flowStrength?.addEventListener('input', () => {
-      if (flowStrengthValue) flowStrengthValue.textContent = flowStrength.value;
-    });
-
-    flowProximity?.addEventListener('input', () => {
-      if (flowProximityValue) flowProximityValue.textContent = `${flowProximity.value}x`;
+    gutter?.addEventListener('input', () => {
+      if (gutterValue) gutterValue.textContent = `${gutter.value}px`;
       this.dispatchFlowFieldSettingsUpdate();
     });
 
@@ -348,15 +320,11 @@ class DrawingControls extends HTMLElement {
     // Button actions
     const generateBtn = this.shadowRoot.getElementById('generate-flow-field') as HTMLButtonElement;
     generateBtn?.addEventListener('click', () => {
-      const flowStrengthInput = this.shadowRoot?.getElementById('flow-strength') as HTMLInputElement;
-      const flowProximityInput = this.shadowRoot?.getElementById('flow-proximity') as HTMLInputElement;
+      const gutterInput = this.shadowRoot?.getElementById('gutter') as HTMLInputElement;
       this.dispatchEvent(new CustomEvent('generate-flow-field', {
         detail: {
-          gridSize: parseInt(gridSize.value),
           numPaths: parseInt(numPaths.value),
-          pathLength: parseInt(pathLength.value),
-          flowStrength: parseFloat(flowStrengthInput?.value || '0.8'),
-          flowProximity: parseFloat(flowProximityInput?.value || '2')
+          gutter: parseInt(gutterInput?.value || '10')
         }
       }));
     });
@@ -373,19 +341,13 @@ class DrawingControls extends HTMLElement {
   }
 
   private dispatchFlowFieldSettingsUpdate() {
-    const gridSizeInput = this.shadowRoot?.getElementById('grid-size') as HTMLInputElement;
     const numPathsInput = this.shadowRoot?.getElementById('num-paths') as HTMLInputElement;
-    const pathLengthInput = this.shadowRoot?.getElementById('path-length') as HTMLInputElement;
-    const flowStrengthInput = this.shadowRoot?.getElementById('flow-strength') as HTMLInputElement;
-    const flowProximityInput = this.shadowRoot?.getElementById('flow-proximity') as HTMLInputElement;
+    const gutterInput = this.shadowRoot?.getElementById('gutter') as HTMLInputElement;
 
     this.dispatchEvent(new CustomEvent('generate-flow-field', {
       detail: {
-        gridSize: parseInt(gridSizeInput?.value || '20'),
         numPaths: parseInt(numPathsInput?.value || '10'),
-        pathLength: parseInt(pathLengthInput?.value || '100'),
-        flowStrength: parseInt(flowStrengthInput?.value || '3'),
-        flowProximity: parseFloat(flowProximityInput?.value || '2')
+        gutter: parseInt(gutterInput?.value || '10')
       }
     }));
   }

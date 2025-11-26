@@ -104,10 +104,19 @@ function generateFlowPathsJS(
   gridWidth: number, 
   gridHeight: number, 
   cellSize: number, 
-  numPaths: number, 
-  pathLength: number,
-  flowProximity: number
+  numPaths: number,
+  gutter: number,
+  strokeWidth: number
 ): number[] {
+  console.log('[worker] generateFlowPathsJS input:', {
+    numPoints: pathPoints.length / 2,
+    gridWidth,
+    gridHeight,
+    cellSize,
+    numPaths,
+    gutter,
+    strokeWidth
+  });
   rng.setSeed(42); // deterministic jitter
 
   const result: number[] = [];
@@ -156,20 +165,36 @@ function generateFlowPathsJS(
 
   // Generate numPaths total lines as complete offset paths (excluding the original drawn path)
   // So numPaths=2 means 2 additional paths, numPaths=10 means 10 additional paths, etc.
-  // flowProximity controls the total width of the flow field
-  const baseSpacing = cellSize * 0.3 * Math.pow(flowProximity, 1.5);
+  // Spacing should account for stroke thickness to avoid overlap
+  // Effective spacing per path base includes gutter plus stroke width
+  const baseSpacing = Math.max(1, gutter + strokeWidth);
+
+  // Compute canvas dimensions from grid + cellSize
+  const canvasWidth = gridWidth * cellSize;
+  const canvasHeight = gridHeight * cellSize;
+  const maxRadius = 0.45 * Math.min(canvasWidth, canvasHeight); // keep within view ~45%
   
-  // Calculate total width based on flowProximity - distribute paths across this width
-  const totalWidth = baseSpacing * numPaths;
-  const spacingPerPath = totalWidth / numPaths;
+  // Distribute paths across total width but cap to keep visible
+  const unclampedTotal = baseSpacing * numPaths;
+  const totalWidth = Math.min(unclampedTotal, maxRadius);
+  const spacingPerPath = totalWidth / Math.max(1, numPaths);
   
-  console.log('generateFlowPathsJS: creating', numPaths, 'additional offset lines with flowProximity', flowProximity, 'totalWidth', totalWidth, 'spacingPerPath', spacingPerPath);
+  console.log('[worker] paths config:', {
+    numPaths,
+    gutter,
+    strokeWidth,
+    baseSpacing,
+    canvasWidth,
+    canvasHeight,
+    totalWidth,
+    spacingPerPath
+  });
   
   for (let p = 0; p < numPaths; p++) {
     // Alternate sides and calculate distance based on position in distribution
     const side = (p % 2 === 0) ? 1 : -1;
     const offsetLevel = Math.floor(p / 2) + 1;
-    const dist = spacingPerPath * offsetLevel;
+    const dist = Math.min(spacingPerPath * offsetLevel, maxRadius);
     
     // Create one complete offset line following the entire path
     for (let i = 0; i < numPoints; i++) {
@@ -185,7 +210,7 @@ function generateFlowPathsJS(
     result.push(-1, -1);
   }
 
-  console.log('generateFlowPathsJS: generated', numPaths, 'paths, total result length:', result.length);
+  console.log('[worker] generated flat points length:', result.length);
   return result;
 }
 
@@ -228,7 +253,7 @@ self.addEventListener('message', async (event) => {
         break;
         
       case 'generateFlowPaths':
-        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathLength, pathPoints: originalPath, flowProximity } = data;
+        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathPoints: originalPath, gutter, strokeWidth } = data;
         let paths: number[][];
         
         if (false && wasmModule && wasmModule.exports.generateFlowPaths) {
@@ -267,7 +292,7 @@ self.addEventListener('message', async (event) => {
         } else {
           // Use JavaScript fallback
           console.log('Using JS fallback for flow paths generation');
-          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, pathLength, flowProximity || 2);
+          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1);
           
           // Convert flat array (with -1,-1 separators) to array of paths
           paths = [];
@@ -292,6 +317,8 @@ self.addEventListener('message', async (event) => {
           if (currentPath.length >= 4) {
             paths.push(currentPath);
           }
+
+          console.log('[worker] deliver paths count:', paths.length);
         }
         
         self.postMessage({ 

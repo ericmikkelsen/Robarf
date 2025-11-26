@@ -12,12 +12,10 @@ class RobarfApp {
   private liveGeneration = true;
   private isGenerating = false;
   private pendingGenerationFrame: number | null = null;
+  private liveGenerationFrameCount = 0;
   private flowFieldSettings = {
-    gridSize: 20,
     numPaths: 10,
-    pathLength: 100,
-    flowStrength: 3,
-    flowProximity: 1
+    gutter: 10
   };
 
   constructor() {
@@ -49,20 +47,20 @@ class RobarfApp {
   private setupEventListeners() {
     // Canvas events
     const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
-    canvas.addEventListener('stroke-completed', this.handleStrokeCompleted.bind(this) as EventListener);
-    canvas.addEventListener('stroke-in-progress', this.handleStrokeInProgress.bind(this) as EventListener);
+    canvas.addEventListener('stroke-completed', (e: Event) => this.handleStrokeCompleted(e as CustomEvent));
+    canvas.addEventListener('stroke-in-progress', (e: Event) => this.handleStrokeInProgress(e as CustomEvent));
 
     // Control events
-    this.controls.addEventListener('stroke-width-change', this.handleStrokeWidthChange.bind(this) as EventListener);
-    this.controls.addEventListener('drawing-mode-change', this.handleDrawingModeChange.bind(this) as EventListener);
-    this.controls.addEventListener('toggle-grid', this.handleToggleGrid.bind(this) as EventListener);
-    this.controls.addEventListener('background-color-change', this.handleBackgroundColorChange.bind(this) as EventListener);
-    this.controls.addEventListener('flow-stroke-color-change', this.handleFlowStrokeColorChange.bind(this) as EventListener);
-    this.controls.addEventListener('color-randomness-change', this.handleColorRandomnessChange.bind(this) as EventListener);
-    this.controls.addEventListener('stroke-randomness-change', this.handleStrokeRandomnessChange.bind(this) as EventListener);
-    this.controls.addEventListener('generate-flow-field', this.handleGenerateFlowField.bind(this) as unknown as EventListener);
-    this.controls.addEventListener('clear-canvas', this.handleClearCanvas.bind(this) as EventListener);
-    this.controls.addEventListener('export-svg', this.handleExportSvg.bind(this) as EventListener);
+    this.controls.addEventListener('stroke-width-change', (e: Event) => this.handleStrokeWidthChange(e as CustomEvent));
+    this.controls.addEventListener('drawing-mode-change', (e: Event) => this.handleDrawingModeChange(e as CustomEvent));
+    this.controls.addEventListener('toggle-grid', (e: Event) => this.handleToggleGrid(e as CustomEvent));
+    this.controls.addEventListener('background-color-change', (e: Event) => this.handleBackgroundColorChange(e as CustomEvent));
+    this.controls.addEventListener('flow-stroke-color-change', (e: Event) => this.handleFlowStrokeColorChange(e as CustomEvent));
+    this.controls.addEventListener('color-randomness-change', (e: Event) => this.handleColorRandomnessChange(e as CustomEvent));
+    this.controls.addEventListener('stroke-randomness-change', (e: Event) => this.handleStrokeRandomnessChange(e as CustomEvent));
+    this.controls.addEventListener('generate-flow-field', (e: Event) => this.handleGenerateFlowField(e as CustomEvent));
+    this.controls.addEventListener('clear-canvas', () => this.handleClearCanvas());
+    this.controls.addEventListener('export-svg', () => this.handleExportSvg());
 
     // Window resize
     window.addEventListener('resize', this.handleResize.bind(this));
@@ -78,6 +76,9 @@ class RobarfApp {
       this.pendingGenerationFrame = null;
     }
     
+    // Reset frame counter
+    this.liveGenerationFrameCount = 0;
+    
     // Don't generate on completion - the last live generation already has the final state
     if (!this.autoGenerate) {
       this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see paths running parallel to your path.`);
@@ -90,6 +91,9 @@ class RobarfApp {
     
     const { points } = event.detail;
     this.lastStrokeData = { points };
+    
+    // Increment frame counter
+    this.liveGenerationFrameCount++;
     
     // Use RAF to schedule generation on next frame
     if (this.pendingGenerationFrame === null) {
@@ -109,12 +113,6 @@ class RobarfApp {
     const { mode } = event.detail;
     this.drawingManager.setDrawingMode(mode);
     this.updateStatus(`Switched to ${mode} mode.`);
-  }
-
-  private handleToggleGrid(event: CustomEvent) {
-    const { show } = event.detail;
-    this.drawingManager.setShowGrid(show);
-    this.updateStatus(`Grid ${show ? 'enabled' : 'disabled'}`);
   }
 
   private handleBackgroundColorChange(event: CustomEvent) {
@@ -141,10 +139,10 @@ class RobarfApp {
   }
 
   private async handleGenerateFlowField(event: CustomEvent) {
-    const { gridSize, numPaths, pathLength, flowStrength, flowProximity } = event.detail;
+    const { numPaths, gutter } = event.detail;
     
     // Save settings for auto-generation
-    this.flowFieldSettings = { gridSize, numPaths, pathLength, flowStrength, flowProximity };
+    this.flowFieldSettings = { numPaths, gutter };
     
     await this.generateFlowFieldForStroke();
   }
@@ -163,21 +161,15 @@ class RobarfApp {
       // Get canvas dimensions
       const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
       const rect = canvas.getBoundingClientRect();
-      const cellSizeX = rect.width / this.flowFieldSettings.gridSize;
-      const cellSizeY = rect.height / this.flowFieldSettings.gridSize;
+      const gridSize = 20; // Fixed grid size
+      const cellSizeX = rect.width / gridSize;
+      const cellSizeY = rect.height / gridSize;
       const cellSize = Math.min(cellSizeX, cellSizeY);
       
-      // Convert points to array and calculate cumulative distance
+      // Convert points to array
       const pathPoints: number[] = [];
-      let cumulativeDistance = 0;
-      this.lastStrokeData.points.forEach((point, index) => {
+      this.lastStrokeData.points.forEach(point => {
         pathPoints.push(point.x, point.y);
-        if (index > 0) {
-          const prev = this.lastStrokeData!.points[index - 1];
-          const dx = point.x - prev.x;
-          const dy = point.y - prev.y;
-          cumulativeDistance += Math.sqrt(dx * dx + dy * dy);
-        }
       });
 
       // Generate flow field - use actual canvas dimensions
@@ -200,9 +192,9 @@ class RobarfApp {
         gridHeight,
         cellSize,
         this.flowFieldSettings.numPaths,
-        this.flowFieldSettings.pathLength,
         pathPoints,
-        this.flowFieldSettings.flowProximity
+        this.flowFieldSettings.gutter,
+        this.drawingManager.getStrokeWidth()
       );
 
       const paths = flowPaths;
@@ -212,8 +204,9 @@ class RobarfApp {
       console.log('Received', paths.length, 'paths from worker, adding to stroke group');
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
-        // Pass cumulative distance to determine color/width variations
-        this.drawingManager.addGeneratedPaths(lastGroup, paths, cumulativeDistance);
+        // Update colors every 5 frames
+        const shouldUpdateColors = this.liveGenerationFrameCount % 5 === 0;
+        this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {
         this.updateStatus('No stroke group available for generated paths.');
