@@ -1,6 +1,14 @@
 // PDF export removed: no external dependencies allowed
 // SVG Drawing Handler with Enhanced UX
 export class DrawingManager {
+      public setColorRandomness(value: number) {
+        if (typeof value !== 'number' || isNaN(value)) {
+          console.warn('Invalid colorRandomness value:', value);
+          return;
+        }
+        this.colorRandomness = value;
+        console.log('Set colorRandomness:', value);
+      }
     /**
      * Returns the SVG string for export (for DrawingControls to use).
      */
@@ -62,8 +70,8 @@ export class DrawingManager {
   private completedGroup: SVGGElement | null = null;
   private strokeWidth = 8;
   private flowStrokeColor = '#ff0000';
-  private colorRandomness = 50;
-  private strokeRandomness = 50;
+  private colorRandomness = 80;
+  private strokeRandomness = 80;
   private gradientMode = false;
   // Drawing mode removed; always drawing
   private lastDrawTime = 0;
@@ -562,7 +570,10 @@ export class DrawingManager {
       const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       pathElement.setAttribute('d', pathData);
       pathElement.setAttribute('class', 'generated-stroke');
-      pathElement.setAttribute('stroke', gradientColors ? gradientColors[index] : this.flowStrokeColor);
+      const strokeColor = gradientColors
+        ? gradientColors[index]
+        : this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
+      pathElement.setAttribute('stroke', strokeColor);
       pathElement.setAttribute('stroke-width', this.strokeWidth.toString());
       pathElement.setAttribute('stroke-linecap', 'round');
       pathElement.setAttribute('stroke-linejoin', 'round');

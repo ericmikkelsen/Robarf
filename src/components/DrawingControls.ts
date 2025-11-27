@@ -305,7 +305,13 @@ class DrawingControls extends HTMLElement {
     bindRangeInput('stroke-width', 'stroke-width-value', 'stroke-width-change', v => parseInt(v), () => this.checkPresetMatch());
     bindRangeInput('num-paths', 'num-paths-value', 'generate-flow-field', v => parseInt(v) + ' paths', () => { this.dispatchFlowFieldSettingsUpdate(); this.checkPresetMatch(); });
     bindRangeInput('gutter', 'gutter-value', 'generate-flow-field', v => v + 'px', () => { this.dispatchFlowFieldSettingsUpdate(); this.checkPresetMatch(); });
-    bindRangeInput('color-randomness', 'color-randomness-value', 'color-randomness-change', v => v + '%');
+    bindRangeInput('color-randomness', 'color-randomness-value', 'color-randomness-change', v => parseInt(v), undefined);
+    // Display percent sign only in label
+    const colorRandomness = this.shadowRoot.getElementById('color-randomness') as HTMLInputElement;
+    const colorRandomnessValue = this.shadowRoot.getElementById('color-randomness-value');
+    colorRandomness?.addEventListener('input', () => {
+      if (colorRandomnessValue) colorRandomnessValue.textContent = `${colorRandomness.value}%`;
+    });
     bindRangeInput('stroke-randomness', 'stroke-randomness-value', 'stroke-randomness-change', v => v + '%');
 
     const gradientColors = this.shadowRoot.getElementById('gradient-colors') as HTMLInputElement;
