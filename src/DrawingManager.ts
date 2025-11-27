@@ -11,7 +11,10 @@ export class DrawingManager {
   private cursorIndicator: SVGCircleElement | null = null;
   private currentPoints: { x: number; y: number }[] = [];
   private strokeGroups: SVGGElement[] = [];
-  private rasterizedGroups: Array<{ svg: string; width: number; height: number }> = []; // Store group SVG and original dims for export/redraw
+  // In-memory SVG DOM for completed strokes
+  private memorySvg: SVGSVGElement;
+  // Track the last completed group to defer removal
+  private completedGroup: SVGGElement | null = null;
   private strokeWidth = 8;
   private flowStrokeColor = '#ff0000';
   private colorRandomness = 50;
@@ -22,7 +25,7 @@ export class DrawingManager {
   private drawingThrottle = 8 // ~120fps for smoother drawing
   private showGrid = false;
   private strokeCounter = 0;
-  private redrawSeq = 0;
+  // Removed: redrawSeq (no longer needed)
   // Track the last generated blob URL so we can revoke it to avoid leaks
   private lastExportUrl: string | null = null;
 
@@ -46,6 +49,13 @@ export class DrawingManager {
     this.setupEventListeners();
     this.setupViewBox();
     this.createCursorIndicator();
+
+    // Create in-memory SVG for completed strokes
+    this.memorySvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.memorySvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    this.memorySvg.setAttribute('width', this.svg.getAttribute('width') || '800');
+    this.memorySvg.setAttribute('height', this.svg.getAttribute('height') || '600');
+    this.memorySvg.setAttribute('viewBox', this.svg.getAttribute('viewBox') || '0 0 800 600');
 
     // Defer canvas setup to ensure dimensions are ready
     setTimeout(() => {
@@ -211,19 +221,17 @@ export class DrawingManager {
   // Erase mode removed
 
   private startNewStroke(point: { x: number; y: number }) {
-    // Rasterize the previous stroke group if there is one
-    if (this.strokeGroups.length > 0) {
-      const previousGroup = this.strokeGroups[this.strokeGroups.length - 1];
-      // Use a small delay to ensure the previous stroke is fully rendered
-      setTimeout(() => {
-        this.rasterizeStrokeGroup(previousGroup);
-      }, 100);
+    // Before starting a new stroke, migrate previous completed group to memory SVG and remove from DOM
+    if (this.completedGroup) {
+      const groupClone = this.completedGroup.cloneNode(true) as SVGGElement;
+      this.memorySvg.appendChild(groupClone);
+      this.completedGroup.remove(); // Remove from DOM so only latest stroke is visible
+      this.completedGroup = null;
     }
 
     // Create a new group for this stroke
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.classList.add('stroke-group');
-    // Removed drop shadow for cleaner strokes
     group.dataset.strokeId = (this.strokeCounter++).toString();
     this.drawingLayer.appendChild(group);
     this.strokeGroups.push(group);
@@ -277,23 +285,121 @@ export class DrawingManager {
     this.currentPath.setAttribute('d', pathData);
   }
 
+  /**
+   * Call this when a stroke is completed. Migrates the stroke to canvas and fades it out.
+   * Only removes the SVG group after fade completes.
+   */
   private finishCurrentStroke() {
     if (!this.currentPath || this.currentPoints.length < 2) return;
 
     // Smooth the final path
     this.smoothPath();
 
+    // Do NOT remove the group from DOM yet; defer until next stroke starts
+    const group = this.strokeGroups[this.strokeGroups.length - 1];
+    if (group) {
+      this.completedGroup = group;
+      // Fade out on canvas, then remove from SVG after fade
+      this.drawGroupToCanvasWithFade(group, () => {
+        if (group.parentNode) {
+          group.parentNode.removeChild(group);
+        }
+      });
+    }
+
     // Dispatch event for stroke completion
     const event = new CustomEvent('stroke-completed', {
       detail: {
         points: this.currentPoints.slice(),
-        group: this.strokeGroups[this.strokeGroups.length - 1]
+        group: group
       }
     });
     this.svg.dispatchEvent(event);
 
     this.currentPath = null;
     this.currentPoints = [];
+  }
+
+  /**
+   * Fades a group to canvas, then calls onFadeComplete.
+   */
+  private drawGroupToCanvasWithFade(group: SVGGElement, onFadeComplete?: () => void) {
+    const viewBox = this.svg.viewBox.baseVal;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = viewBox.width;
+    offscreen.height = viewBox.height;
+    const offCtx = offscreen.getContext('2d');
+    if (!offCtx) return;
+    let opacity = 1;
+    const fadeSteps = 30;
+    const fadeInterval = 500 / fadeSteps;
+    let step = 0;
+    const fade = () => {
+      const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      tempSvg.setAttribute('width', String(viewBox.width));
+      tempSvg.setAttribute('height', String(viewBox.height));
+      tempSvg.setAttribute('viewBox', `0 0 ${viewBox.width} ${viewBox.height}`);
+      const fadedGroup = group.cloneNode(true) as SVGGElement;
+      fadedGroup.setAttribute('opacity', String(opacity));
+      fadedGroup.querySelectorAll('path').forEach((p) => {
+        (p as SVGPathElement).setAttribute('opacity', String(opacity));
+        (p as SVGPathElement).style.opacity = String(opacity);
+      });
+      tempSvg.appendChild(fadedGroup);
+      const svgData = new XMLSerializer().serializeToString(tempSvg);
+      const img = new window.Image();
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      img.onload = () => {
+        offCtx.clearRect(0, 0, viewBox.width, viewBox.height);
+        offCtx.drawImage(img, 0, 0, viewBox.width, viewBox.height);
+        const ctx = this.canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(offscreen, 0, 0);
+        }
+        URL.revokeObjectURL(svgUrl);
+        step++;
+        opacity -= 1 / fadeSteps;
+        if (step < fadeSteps) {
+          setTimeout(fade, fadeInterval);
+        } else if (onFadeComplete) {
+          onFadeComplete();
+        }
+      };
+      img.src = svgUrl;
+    };
+    fade();
+  }
+
+  // Draw a single SVG group to the canvas, fade out over 0.5s, then remove
+  private drawGroupToCanvas(group: SVGGElement) {
+    const viewBox = this.svg.viewBox.baseVal;
+    // Create a temporary SVG containing only this group
+    const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    tempSvg.setAttribute('width', String(viewBox.width));
+    tempSvg.setAttribute('height', String(viewBox.height));
+    tempSvg.setAttribute('viewBox', `0 0 ${viewBox.width} ${viewBox.height}`);
+    tempSvg.appendChild(group.cloneNode(true));
+    // Add background only if desired (optional)
+    // const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
+    // const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    // bgRect.setAttribute('width', '100%');
+    // bgRect.setAttribute('height', '100%');
+    // bgRect.setAttribute('fill', bgColor);
+    // tempSvg.insertBefore(bgRect, tempSvg.firstChild);
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) return;
+    const svgData = new XMLSerializer().serializeToString(tempSvg);
+    const img = new window.Image();
+    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const svgUrl = URL.createObjectURL(svgBlob);
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, viewBox.width, viewBox.height);
+      URL.revokeObjectURL(svgUrl);
+    };
+    img.src = svgUrl;
   }
 
   private smoothPath() {
@@ -379,146 +485,34 @@ export class DrawingManager {
 
   // Drawing mode removed
 
-  public rasterizeStrokeGroup(group: SVGGElement) {
-    // Check if group is still in the DOM (user might have started a new stroke)
-    if (!group.parentNode) {
-      return;
-    }
-
-    // Save SVG string for export + original dimensions for proper scaling later
-    const rect = this.svg.getBoundingClientRect();
-    const svgString = new XMLSerializer().serializeToString(group);
-    this.rasterizedGroups.push({ svg: svgString, width: rect.width, height: rect.height });
-
-    // Start fade transition immediately
-    group.style.transition = 'opacity 0.15s ease-out';
-    group.style.opacity = '0';
-
-    // Create a temporary SVG to render this group
-    const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    tempSvg.setAttribute('width', rect.width.toString());
-    tempSvg.setAttribute('height', rect.height.toString());
-    tempSvg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
-    tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-
-    // Clone the group into temp SVG (reset opacity for rendering)
-    const clonedGroup = group.cloneNode(true) as SVGGElement;
-    clonedGroup.style.opacity = '1'; // Ensure full opacity for canvas render
-    tempSvg.appendChild(clonedGroup);
-
-    // Convert SVG to data URL
-    const svgData = new XMLSerializer().serializeToString(tempSvg);
-    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(svgBlob);
-
-    // Render to canvas
-    const img = new Image();
-    img.onload = () => {
-      this.ctx.drawImage(img, 0, 0);
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => {
-      console.error('[DrawingManager] Failed to rasterize stroke group');
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-
-    // Remove after fade completes (independent of image load)
-    setTimeout(() => {
-      if (group.parentNode) {
-        group.remove();
-        const index = this.strokeGroups.indexOf(group);
-        if (index > -1) {
-          this.strokeGroups.splice(index, 1);
-        }
-      }
-    }, 150);
-  }
+  // rasterizeStrokeGroup removed (no longer needed)
 
   // Resize raster canvas and redraw all previously rasterized groups without distortion
   public resizeAndRedraw(width: number, height: number) {
-    // First, absorb any live SVG groups into rasterized storage so everything redraws uniformly
-    this.absorbLiveGroupsToRasterized();
-
     this.canvas.width = width;
     this.canvas.height = height;
     this.ctx.clearRect(0, 0, width, height);
     const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
     this.ctx.fillStyle = bgColor;
     this.ctx.fillRect(0, 0, width, height);
-    this.redrawSeq++;
-    const seq = this.redrawSeq;
-    this.redrawRasterizedToCanvas(seq, width, height);
+    // Optionally, redraw the in-memory SVG to canvas if needed
   }
 
-  private absorbLiveGroupsToRasterized() {
-    if (!this.strokeGroups.length) return;
-    const rect = this.svg.getBoundingClientRect();
-    const groups = this.strokeGroups.slice();
-    groups.forEach(group => {
-      if (!group.parentNode) return;
-      // Serialize current group and store with current dimensions
-      const svgString = new XMLSerializer().serializeToString(group);
-      this.rasterizedGroups.push({ svg: svgString, width: rect.width, height: rect.height });
-      // Remove from DOM and from strokeGroups
-      group.remove();
-      const idx = this.strokeGroups.indexOf(group);
-      if (idx > -1) this.strokeGroups.splice(idx, 1);
-    });
-  }
+  // absorbLiveGroupsToRasterized removed (no longer needed)
 
-  private redrawRasterizedToCanvas(seq: number, targetWidth: number, targetHeight: number) {
-    const items = this.rasterizedGroups.slice();
-    const drawNext = (i: number) => {
-      if (i >= items.length) return;
-      const item = items[i];
-      // Wrap stored group in its original sized SVG, then scale when drawing
-      const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      tempSvg.setAttribute('width', item.width.toString());
-      tempSvg.setAttribute('height', item.height.toString());
-      tempSvg.setAttribute('viewBox', `0 0 ${item.width} ${item.height}`);
-      tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(item.svg, 'image/svg+xml');
-      const groupEl = doc.documentElement; // expected <g>
-      const imported = tempSvg.ownerDocument?.importNode
-        ? tempSvg.ownerDocument.importNode(groupEl, true)
-        : groupEl.cloneNode(true);
-      tempSvg.appendChild(imported);
-
-      const svgData = new XMLSerializer().serializeToString(tempSvg);
-      const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => {
-        // Skip if a newer redraw started
-        if (seq !== this.redrawSeq) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        // Draw scaled to new canvas size (uniformly with current canvas aspect)
-        this.ctx.drawImage(img, 0, 0, item.width, item.height, 0, 0, targetWidth, targetHeight);
-        URL.revokeObjectURL(url);
-        drawNext(i + 1);
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        drawNext(i + 1);
-      };
-      img.src = url;
-    };
-
-    drawNext(0);
-  }
+  // redrawRasterizedToCanvas removed (no longer needed)
 
   public clearCanvas() {
     this.strokeGroups.forEach(group => group.remove());
     this.strokeGroups = [];
-    this.rasterizedGroups = [];
     this.currentPath = null;
     this.currentPoints = [];
     this.isDrawing = false;
+
+    // Clear the in-memory SVG
+    while (this.memorySvg.firstChild) {
+      this.memorySvg.removeChild(this.memorySvg.firstChild);
+    }
 
     // Clear the raster canvas
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -717,40 +711,15 @@ export class DrawingManager {
   }
 
   public exportSVG(): string {
-    const clone = this.svg.cloneNode(true) as SVGSVGElement;
-
-    // Add background rectangle at the beginning
+    // Clone the in-memory SVG and add background
+    const clone = this.memorySvg.cloneNode(true) as SVGSVGElement;
     const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
     const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     bgRect.setAttribute('width', '100%');
     bgRect.setAttribute('height', '100%');
     bgRect.setAttribute('fill', bgColor);
     clone.insertBefore(bgRect, clone.firstChild);
-
-    // Add rasterized groups back into the clone for export
-    const drawingLayer = clone.querySelector('#drawing-layer') as SVGGElement;
-    if (drawingLayer && this.rasterizedGroups.length > 0) {
-        // Parse and append each rasterized group
-        const parser = new DOMParser();
-        this.rasterizedGroups.forEach(item => {
-            const doc = parser.parseFromString(item.svg, 'image/svg+xml');
-            const group = doc.documentElement;
-            const importedGroup = clone.ownerDocument.importNode(group, true);
-            drawingLayer.appendChild(importedGroup);
-        });
-    }
-
-    // Remove cursor and preview layers from export
-    const cursorLayer = clone.querySelector('#cursor-layer');
-    const previewLayer = clone.querySelector('#preview-layer');
-    cursorLayer?.remove();
-    previewLayer?.remove();
-
-    // Only serialize and return SVG string; do not update anchor or href here
-    const serialized = new XMLSerializer().serializeToString(clone);
-    // Optionally log once for debugging
-    // console.log('[Export] Serialized SVG:', serialized);
-    return serialized;
+    return new XMLSerializer().serializeToString(clone);
   }
 
   private findAnchorElement(id: string): HTMLAnchorElement | null {
@@ -771,21 +740,79 @@ export class DrawingManager {
     return document.querySelector(`#${id}`) as HTMLAnchorElement | null;
   }
 
-  public exportPNG(): void {
-    const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15);
-    const filename = `robarf-artwork-${timestamp}.png`;
+  private lastPngUrl: string | null = null;
 
-    // Create a link element for download
-    const link = document.createElement('a');
-    link.download = filename;
-    link.href = this.canvas.toDataURL('image/png');
-    link.textContent = 'Download PNG';
-    link.style.display = 'none'; // Hide the link
+  public async setupExportPngLink(linkId: string): Promise<void> {
+    // Revoke previous PNG blob URL if present
+    if (this.lastPngUrl) {
+      try { URL.revokeObjectURL(this.lastPngUrl); } catch (e) { /* ignore */ }
+      this.lastPngUrl = null;
+    }
 
-    // Append to the document, trigger click, and remove
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    // Generate PNG from in-memory SVG
+    const filename = this.generateExportFilename().replace(/\.svg$/, '.png');
+    const rect = this.svg.getBoundingClientRect();
+    const pngCanvas = document.createElement('canvas');
+    pngCanvas.width = rect.width;
+    pngCanvas.height = rect.height;
+    const ctx = pngCanvas.getContext('2d');
+    if (ctx) {
+      // Fill background color first
+      const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, rect.width, rect.height);
+      // Draw the in-memory SVG as an image
+      const svgData = this.exportSVG();
+      const img = new window.Image();
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      await new Promise<void>((resolve) => {
+        img.onload = () => {
+          ctx.drawImage(img, 0, 0, rect.width, rect.height);
+          URL.revokeObjectURL(svgUrl);
+          resolve();
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(svgUrl);
+          resolve();
+        };
+        img.src = svgUrl;
+      });
+    }
+    // Convert to PNG blob
+    const blob: Blob = await new Promise((resolve) => pngCanvas.toBlob(b => resolve(b!), 'image/png'));
+    const url = URL.createObjectURL(blob);
+    this.lastPngUrl = url;
+
+    // Find the anchor (shadow DOM safe)
+    const applyHref = () => {
+      const foundLink = this.findAnchorElement(linkId);
+      if (foundLink) {
+        foundLink.href = url;
+        foundLink.download = filename;
+        foundLink.onclick = () => {
+          setTimeout(() => {
+            try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+            this.lastPngUrl = null;
+          }, 1000);
+        };
+        return true;
+      }
+      return false;
+    };
+
+    // Retry logic for anchor presence
+    const MAX_RETRIES = 8;
+    await new Promise<void>((resolve) => {
+      const maxTime = Date.now() + (MAX_RETRIES * 50) + 200;
+      const checkResolve = () => {
+        const ok = applyHref();
+        if (ok) return resolve();
+        if (Date.now() > maxTime) return resolve();
+        setTimeout(checkResolve, 50);
+      };
+      checkResolve();
+    });
   }
 
   public async setupExportLink(linkId: string): Promise<void> {
@@ -879,5 +906,36 @@ export class DrawingManager {
       // Start resolution process
       checkResolve();
     });
+  }
+
+  // Add a helper to update the raster canvas from the in-memory SVG
+  private updateRasterCanvasFromMemorySvg() {
+    // Use the SVG's viewBox for correct scaling
+    const viewBox = this.svg.viewBox.baseVal;
+    this.canvas.width = viewBox.width;
+    this.canvas.height = viewBox.height;
+    // Match in-memory SVG dimensions to viewBox
+    this.memorySvg.setAttribute('width', String(viewBox.width));
+    this.memorySvg.setAttribute('height', String(viewBox.height));
+    this.memorySvg.setAttribute('viewBox', `0 0 ${viewBox.width} ${viewBox.height}`);
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) return;
+    // Fill background color
+    const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, viewBox.width, viewBox.height);
+    // Render in-memory SVG to canvas
+    const svgData = this.exportSVG();
+    const img = new window.Image();
+    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const svgUrl = URL.createObjectURL(svgBlob);
+    img.onload = () => {
+      ctx.clearRect(0, 0, viewBox.width, viewBox.height); // Prevent double fill
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, viewBox.width, viewBox.height);
+      ctx.drawImage(img, 0, 0, viewBox.width, viewBox.height);
+      URL.revokeObjectURL(svgUrl);
+    };
+    img.src = svgUrl;
   }
 }
