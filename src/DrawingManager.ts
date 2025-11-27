@@ -19,14 +19,17 @@ export class DrawingManager {
   private gradientMode = false;
   // Drawing mode removed; always drawing
   private lastDrawTime = 0;
-  private drawingThrottle = 8; // ~120fps for smoother drawing
+  private drawingThrottle = 8 // ~120fps for smoother drawing
   private showGrid = false;
   private strokeCounter = 0;
   private redrawSeq = 0;
+  // Track the last generated blob URL so we can revoke it to avoid leaks
+  private lastExportUrl: string | null = null;
+
 
   constructor(svgElement: SVGSVGElement) {
     this.svg = svgElement;
-    
+
     // Get the canvas element
     const canvasElement = document.getElementById('raster-canvas') as HTMLCanvasElement;
     if (!canvasElement) {
@@ -38,12 +41,12 @@ export class DrawingManager {
       throw new Error('Could not get 2D context from canvas');
     }
     this.ctx = ctx;
-    
+
     this.setupLayers();
     this.setupEventListeners();
     this.setupViewBox();
     this.createCursorIndicator();
-    
+
     // Defer canvas setup to ensure dimensions are ready
     setTimeout(() => {
       this.setupCanvas();
@@ -92,7 +95,7 @@ export class DrawingManager {
     const rect = this.svg.getBoundingClientRect();
     this.canvas.width = rect.width;
     this.canvas.height = rect.height;
-    
+
     // Match background color
     const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
     this.canvas.style.backgroundColor = bgColor;
@@ -116,9 +119,9 @@ export class DrawingManager {
   private getEventPoint(event: MouseEvent | TouchEvent): { x: number; y: number } {
     const rect = this.svg.getBoundingClientRect();
     const viewBox = this.svg.viewBox.baseVal;
-    
+
     let clientX: number, clientY: number;
-    
+
     // Check for touches property instead of instanceof for better Safari compatibility
     if ('touches' in event && event.touches.length > 0) {
       const touch = event.touches[0];
@@ -132,10 +135,10 @@ export class DrawingManager {
       clientX = (event as MouseEvent).clientX;
       clientY = (event as MouseEvent).clientY;
     }
-    
+
     const x = ((clientX - rect.left) / rect.width) * viewBox.width;
     const y = ((clientY - rect.top) / rect.height) * viewBox.height;
-    
+
     return { x, y };
   }
 
@@ -158,15 +161,15 @@ export class DrawingManager {
 
   private handleMove(event: MouseEvent) {
     const point = this.getEventPoint(event);
-    
+
     // Always update cursor indicator
     this.updateCursorIndicator(point);
-    
+
     // Throttle drawing for better performance
     const now = Date.now();
     if (!this.isDrawing) return;
     if (now - this.lastDrawTime < this.drawingThrottle) return;
-    
+
     this.lastDrawTime = now;
     this.addPointToCurrentStroke(point);
   }
@@ -174,11 +177,11 @@ export class DrawingManager {
   private handleTouchMove(event: TouchEvent) {
     event.preventDefault();
     if (!this.isDrawing) return;
-    
+
     // Throttle touch move for better performance
     const now = Date.now();
     if (now - this.lastDrawTime < this.drawingThrottle) return;
-    
+
     this.lastDrawTime = now;
     const point = this.getEventPoint(event);
     this.addPointToCurrentStroke(point);
@@ -216,7 +219,7 @@ export class DrawingManager {
         this.rasterizeStrokeGroup(previousGroup);
       }, 100);
     }
-    
+
     // Create a new group for this stroke
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.classList.add('stroke-group');
@@ -235,16 +238,16 @@ export class DrawingManager {
     this.currentPath.setAttribute('stroke-linecap', 'round');
     this.currentPath.setAttribute('stroke-linejoin', 'round');
     this.currentPath.setAttribute('fill', 'none');
-    
+
     this.currentPoints = [point];
     group.appendChild(this.currentPath);
   }
 
   private addPointToCurrentStroke(point: { x: number; y: number }) {
     if (!this.currentPath) return;
-    
+
     this.currentPoints.push(point);
-    
+
     // Emit progress event for live generation
     const progressEvent = new CustomEvent('stroke-in-progress', {
       detail: {
@@ -252,15 +255,15 @@ export class DrawingManager {
       }
     });
     this.svg.dispatchEvent(progressEvent);
-    
+
     let pathData = `M ${this.currentPoints[0].x} ${this.currentPoints[0].y}`;
-    
+
     if (this.currentPoints.length > 1) {
       // Use quadratic curves for smoother lines
       for (let i = 1; i < this.currentPoints.length; i++) {
         const current = this.currentPoints[i];
         const previous = this.currentPoints[i - 1];
-        
+
         if (i === 1) {
           pathData += ` L ${current.x} ${current.y}`;
         } else {
@@ -270,16 +273,16 @@ export class DrawingManager {
         }
       }
     }
-    
+
     this.currentPath.setAttribute('d', pathData);
   }
 
   private finishCurrentStroke() {
     if (!this.currentPath || this.currentPoints.length < 2) return;
-    
+
     // Smooth the final path
     this.smoothPath();
-    
+
     // Dispatch event for stroke completion
     const event = new CustomEvent('stroke-completed', {
       detail: {
@@ -288,16 +291,16 @@ export class DrawingManager {
       }
     });
     this.svg.dispatchEvent(event);
-    
+
     this.currentPath = null;
     this.currentPoints = [];
   }
 
   private smoothPath() {
     if (!this.currentPath || this.currentPoints.length < 3) return;
-    
+
     let pathData = `M ${this.currentPoints[0].x} ${this.currentPoints[0].y}`;
-    
+
     for (let i = 1; i < this.currentPoints.length - 1; i++) {
       const current = this.currentPoints[i];
       const next = this.currentPoints[i + 1];
@@ -305,14 +308,14 @@ export class DrawingManager {
       const controlY = current.y;
       const endX = (current.x + next.x) / 2;
       const endY = (current.y + next.y) / 2;
-      
+
       pathData += ` Q ${controlX} ${controlY} ${endX} ${endY}`;
     }
-    
+
     // Add final point
     const last = this.currentPoints[this.currentPoints.length - 1];
     pathData += ` T ${last.x} ${last.y}`;
-    
+
     this.currentPath.setAttribute('d', pathData);
   }
 
@@ -365,7 +368,7 @@ export class DrawingManager {
     const randomR = Math.floor(Math.random() * 255);
     const randomG = Math.floor(Math.random() * 255);
     const randomB = Math.floor(Math.random() * 255);
-    
+
     const factor = randomness / 100;
     const newR = Math.round(r * (1 - factor) + randomR * factor);
     const newG = Math.round(g * (1 - factor) + randomG * factor);
@@ -381,33 +384,33 @@ export class DrawingManager {
     if (!group.parentNode) {
       return;
     }
-    
+
     // Save SVG string for export + original dimensions for proper scaling later
     const rect = this.svg.getBoundingClientRect();
     const svgString = new XMLSerializer().serializeToString(group);
     this.rasterizedGroups.push({ svg: svgString, width: rect.width, height: rect.height });
-    
+
     // Start fade transition immediately
     group.style.transition = 'opacity 0.15s ease-out';
     group.style.opacity = '0';
-    
+
     // Create a temporary SVG to render this group
     const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     tempSvg.setAttribute('width', rect.width.toString());
     tempSvg.setAttribute('height', rect.height.toString());
     tempSvg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
     tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    
+
     // Clone the group into temp SVG (reset opacity for rendering)
     const clonedGroup = group.cloneNode(true) as SVGGElement;
     clonedGroup.style.opacity = '1'; // Ensure full opacity for canvas render
     tempSvg.appendChild(clonedGroup);
-    
+
     // Convert SVG to data URL
     const svgData = new XMLSerializer().serializeToString(tempSvg);
     const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(svgBlob);
-    
+
     // Render to canvas
     const img = new Image();
     img.onload = () => {
@@ -419,7 +422,7 @@ export class DrawingManager {
       URL.revokeObjectURL(url);
     };
     img.src = url;
-    
+
     // Remove after fade completes (independent of image load)
     setTimeout(() => {
       if (group.parentNode) {
@@ -516,7 +519,7 @@ export class DrawingManager {
     this.currentPath = null;
     this.currentPoints = [];
     this.isDrawing = false;
-    
+
     // Clear the raster canvas
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
@@ -537,7 +540,7 @@ export class DrawingManager {
       return;
     }
     const existingPaths = Array.from(group.querySelectorAll('.generated-stroke')) as SVGPathElement[];
-    
+
     // Prepare gradient colors if enabled (include human stroke as center)
     let gradientColors: string[] | null = null;
     let centerIndex = 0;
@@ -561,11 +564,11 @@ export class DrawingManager {
 
     paths.forEach((pathPoints, index) => {
       if (pathPoints.length < 4) return; // Need at least 2 points (x,y pairs)
-      
+
       // Reuse existing path element if available, otherwise create new one
       let path: SVGPathElement;
       const isNewPath = index >= existingPaths.length;
-      
+
       if (!isNewPath) {
         path = existingPaths[index];
       } else {
@@ -583,19 +586,19 @@ export class DrawingManager {
         path.setAttribute('stroke-linejoin', 'round');
         path.setAttribute('vector-effect', 'non-scaling-stroke');
         path.setAttribute('fill', 'none');
-        
+
         // Set initial opacity
         const opacity = 0.6 + Math.random() * 0.3;
         path.style.opacity = opacity.toString();
-        
+
         // Set randomized stroke width on creation
         const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
         const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
         path.setAttribute('stroke-width', randomizedWidth.toString());
-        
+
         group.appendChild(path);
       }
-      
+
       // Only update colors if requested (for throttling) and not a new path
       if (shouldUpdateColors && !isNewPath) {
         let colorIndex = index;
@@ -604,17 +607,17 @@ export class DrawingManager {
         }
         const strokeColor = this.gradientMode && gradientColors ? gradientColors[colorIndex] : this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
         path.setAttribute('stroke', strokeColor);
-        
+
         const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
         const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
         path.setAttribute('stroke-width', randomizedWidth.toString());
       }
-      
+
       // Always update path data
       // Create smooth continuous path using quadratic curves
       const r = (n: number) => Math.round(n);
       let pathData = `M ${r(pathPoints[0])} ${r(pathPoints[1])}`;
-      
+
       if (pathPoints.length >= 6) {
         // Use smooth quadratic curves
         for (let i = 2; i < pathPoints.length - 2; i += 2) {
@@ -622,14 +625,14 @@ export class DrawingManager {
           const y = pathPoints[i + 1];
           const nextX = pathPoints[i + 2];
           const nextY = pathPoints[i + 3];
-          
+
           // Control point is current point, end at midpoint to next for smooth transition
           const endX = (x + nextX) / 2;
           const endY = (y + nextY) / 2;
-          
+
           pathData += ` Q ${r(x)} ${r(y)}, ${r(endX)} ${r(endY)}`;
         }
-        
+
         // Final segment to last point
         const lastX = pathPoints[pathPoints.length - 2];
         const lastY = pathPoints[pathPoints.length - 1];
@@ -640,10 +643,10 @@ export class DrawingManager {
           pathData += ` L ${r(pathPoints[i])} ${r(pathPoints[i + 1])}`;
         }
       }
-      
+
       path.setAttribute('d', pathData);
     });
-    
+
     // Remove excess paths if we have fewer paths now
     for (let i = paths.length; i < existingPaths.length; i++) {
       existingPaths[i].remove();
@@ -652,9 +655,9 @@ export class DrawingManager {
 
   private interpolateColors(anchors: string[], steps: number): string[] {
     const hexToRgb = (hex: string) => {
-      const r = parseInt(hex.substring(1,3), 16);
-      const g = parseInt(hex.substring(3,5), 16);
-      const b = parseInt(hex.substring(5,7), 16);
+      const r = parseInt(hex.substring(1, 3), 16);
+      const g = parseInt(hex.substring(3, 5), 16);
+      const b = parseInt(hex.substring(5, 7), 16);
       return { r, g, b };
     };
     const rgbToHex = (r: number, g: number, b: number) => `#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
@@ -701,9 +704,21 @@ export class DrawingManager {
     }
   }
 
+  private generateExportFilename(): string {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const hours = now.getHours();
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    const period = hours >= 12 ? 'pm' : 'am';
+    const formattedHours = String((hours % 12) || 12).padStart(2, '0');
+    return `robarf-artwork-${year}-${month}-${day}-${formattedHours}-${minutes}${period}.svg`;
+  }
+
   public exportSVG(): string {
     const clone = this.svg.cloneNode(true) as SVGSVGElement;
-    
+
     // Add background rectangle at the beginning
     const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
     const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
@@ -711,25 +726,158 @@ export class DrawingManager {
     bgRect.setAttribute('height', '100%');
     bgRect.setAttribute('fill', bgColor);
     clone.insertBefore(bgRect, clone.firstChild);
-    
+
     // Add rasterized groups back into the clone for export
     const drawingLayer = clone.querySelector('#drawing-layer') as SVGGElement;
     if (drawingLayer && this.rasterizedGroups.length > 0) {
-      // Parse and append each rasterized group
-      const parser = new DOMParser();
-      this.rasterizedGroups.forEach(item => {
-        const doc = parser.parseFromString(item.svg, 'image/svg+xml');
-        const group = doc.documentElement;
-        const importedGroup = clone.ownerDocument.importNode(group, true);
-        drawingLayer.appendChild(importedGroup);
-      });
+        // Parse and append each rasterized group
+        const parser = new DOMParser();
+        this.rasterizedGroups.forEach(item => {
+            const doc = parser.parseFromString(item.svg, 'image/svg+xml');
+            const group = doc.documentElement;
+            const importedGroup = clone.ownerDocument.importNode(group, true);
+            drawingLayer.appendChild(importedGroup);
+        });
     }
-    
+
     // Remove cursor and preview layers from export
     const cursorLayer = clone.querySelector('#cursor-layer');
     const previewLayer = clone.querySelector('#preview-layer');
     cursorLayer?.remove();
     previewLayer?.remove();
-    return new XMLSerializer().serializeToString(clone);
+
+    // Only serialize and return SVG string; do not update anchor or href here
+    const serialized = new XMLSerializer().serializeToString(clone);
+    // Optionally log once for debugging
+    // console.log('[Export] Serialized SVG:', serialized);
+    return serialized;
+  }
+
+  private findAnchorElement(id: string): HTMLAnchorElement | null {
+    // 1) Try the main document
+    const direct = document.getElementById(id) as HTMLAnchorElement | null;
+    if (direct) return direct;
+
+    // 2) Try the drawing-controls shadow root, if present
+    const controls = document.querySelector('drawing-controls') as HTMLElement | null;
+    if (controls && (controls as any).shadowRoot) {
+      const anchorInShadow = (controls as any).shadowRoot.getElementById(id) as HTMLAnchorElement | null;
+      if (anchorInShadow) return anchorInShadow;
+      const q = (controls as any).shadowRoot.querySelector(`#${id}`) as HTMLAnchorElement | null;
+      if (q) return q;
+    }
+
+    // 3) As a last resort, try a query selector on the main document
+    return document.querySelector(`#${id}`) as HTMLAnchorElement | null;
+  }
+
+  public exportPNG(): void {
+    const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15);
+    const filename = `robarf-artwork-${timestamp}.png`;
+
+    // Create a link element for download
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = this.canvas.toDataURL('image/png');
+    link.textContent = 'Download PNG';
+    link.style.display = 'none'; // Hide the link
+
+    // Append to the document, trigger click, and remove
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  public async setupExportLink(linkId: string): Promise<void> {
+    const exportLink = this.findAnchorElement(linkId);
+    // Also support a method on the `drawing-controls` component for updating the export href
+    const controls = document.querySelector('drawing-controls') as any;
+    console.debug('[DrawingManager] setupExportLink: exportLink found?', !!exportLink, 'controls found?', !!controls, 'controls.setExportHref?', !!(controls && typeof controls.setExportHref === 'function'));
+
+    // Revoke previous generated export URL if present to avoid memory leaks
+    if (this.lastExportUrl) {
+      try {
+        URL.revokeObjectURL(this.lastExportUrl);
+      } catch (e) {
+        // ignore
+      }
+      this.lastExportUrl = null;
+    }
+
+    const svgData = this.exportSVG();
+    const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    this.lastExportUrl = url;
+
+    const filename = this.generateExportFilename();
+
+    // Helper that applies the url to the anchor or the component setter if present
+    const applyHref = () => {
+      const foundLink = this.findAnchorElement(linkId);
+      const controlsNow = document.querySelector('drawing-controls') as any;
+
+      if (controlsNow && typeof controlsNow.setExportHref === 'function') {
+        try { controlsNow.setExportHref(url, filename); } catch (e) { /* ignore */ }
+      }
+
+      if (foundLink) {
+        foundLink.href = url;
+        foundLink.download = filename;
+
+        // Revoke the object URL when the link is clicked to free memory
+        foundLink.onclick = () => {
+          setTimeout(() => {
+            try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+            this.lastExportUrl = null;
+          }, 1000);
+        };
+        return true;
+      }
+
+      return false;
+    };
+
+    // If neither the anchor nor the controls setter are available yet, retry for a short while
+    const MAX_RETRIES = 8; // ~400ms backoff (50ms intervals)
+    let tries = 0;
+    const attemptApply = () => {
+      tries += 1;
+      const ok = applyHref();
+      if (!ok && tries < MAX_RETRIES) {
+        setTimeout(attemptApply, 50);
+        return;
+      }
+      if (!ok) {
+        console.error(`[DrawingManager] Export link with ID '${linkId}' not found and controls does not expose setExportHref() after ${tries} attempts.`);
+      }
+    };
+
+    // If the custom element is not yet defined, use the platform hook to wait and then attempt to apply
+    const controlsTag = 'drawing-controls';
+    const isDefined = customElements.get(controlsTag) !== undefined;
+    if (!isDefined) {
+      customElements.whenDefined(controlsTag).then(() => {
+        // Attempt immediately once the element is defined
+        attemptApply();
+      }).catch(() => {
+        // If waiting fails for some reason, still start our retry attempts in case elements are present later
+        attemptApply();
+      });
+    }
+
+    // Kick off an immediate attempt as well (covers the case where the element is already defined)
+    await new Promise<void>((resolve) => {
+      const maxTime = Date.now() + (MAX_RETRIES * 50) + 200; // a little extra slack
+      const checkResolve = () => {
+        // If we've applied href or exhausted tries, resolve; otherwise keep waiting
+        const ok = applyHref();
+        if (ok) return resolve();
+        if (Date.now() > maxTime) return resolve();
+        // Otherwise try again soon. This keeps the retry loop while letting resolve when done.
+        setTimeout(checkResolve, 50);
+      };
+      // Start resolution process
+      checkResolve();
+    });
   }
 }

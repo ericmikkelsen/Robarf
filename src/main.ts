@@ -101,6 +101,14 @@ class RobarfApp {
     if (!this.autoGenerate) {
       this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see paths running parallel to your path.`);
     }
+
+    // Keep the export link up to date so the user can immediately download the latest SVG
+    try {
+      this.drawingManager.setupExportLink('export-svg');
+    } catch (err) {
+      // Non-fatal; log and continue
+      console.warn('Failed to update export link after stroke:', err);
+    }
   }
 
   private handleStrokeInProgress(event: CustomEvent) {
@@ -254,21 +262,23 @@ class RobarfApp {
     this.updateStatus('Canvas cleared. Ready to draw.');
   }
 
-  private handleExportSvg() {
+  private async handleExportSvg() {
     try {
-      const svgData = this.drawingManager.exportSVG();
-      const blob = new Blob([svgData], { type: 'image/svg+xml' });
-      const url = URL.createObjectURL(blob);
-      
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `robarf-artwork-${Date.now()}.svg`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      
-      this.updateStatus('SVG exported successfully.');
+      await this.drawingManager.setupExportLink('export-svg');
+      // Trigger download programmatically. Prefer shadow root anchor in drawing-controls if present.
+      const controlsEl = this.controls as HTMLElement;
+      let exportAnchor: HTMLAnchorElement | null = null;
+      if ((controlsEl as any).shadowRoot) {
+        exportAnchor = (controlsEl as any).shadowRoot.getElementById('export-svg') as HTMLAnchorElement | null;
+      }
+      if (!exportAnchor) {
+        exportAnchor = document.getElementById('export-svg') as HTMLAnchorElement | null;
+      }
+      if (exportAnchor) {
+        // Use a small timeout to ensure the browser has applied the new href before click
+        setTimeout(() => exportAnchor!.click(), 50);
+      }
+      this.updateStatus('SVG export link is ready.');
     } catch (error) {
       console.error('Export failed:', error);
       this.updateStatus('Export failed.');
@@ -315,7 +325,6 @@ class RobarfApp {
               const pngUrl = URL.createObjectURL(blob);
               const link = document.createElement('a');
               link.href = pngUrl;
-              link.download = `robarf-artwork-${Date.now()}.png`;
               document.body.appendChild(link);
               link.click();
               document.body.removeChild(link);

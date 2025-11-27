@@ -33,8 +33,6 @@ class DrawingControls extends HTMLElement {
     }
   }
 
-  
-
   private initializeColors() {
     const flowStrokeColor = this.shadowRoot?.getElementById('flow-stroke-color') as HTMLInputElement;
     const backgroundColor = this.shadowRoot?.getElementById('background-color') as HTMLInputElement;
@@ -220,8 +218,8 @@ class DrawingControls extends HTMLElement {
       <div class="button-group" style="grid-template-columns: 1fr 1fr 1fr 1fr 1fr;">
         <input type="color" id="background-color" value="#2C1376" title="Background Color">
         <input type="color" id="flow-stroke-color" value="#ff0000" title="Stroke Color">
-        <button id="export-svg" type="button">Export</button>
-        <button id="save-png" type="button">Save PNG</button>
+        <a id="export-svg" href="#" class="button" style="display: inline-block; text-align: center; text-decoration: none;">Export</a>
+        <a id="save-png" href="#" class="button" style="display: inline-block; text-align: center; text-decoration: none;">Save PNG</a>
         <button id="clear-canvas" type="button">Clear</button>
       </div>
       
@@ -378,15 +376,15 @@ class DrawingControls extends HTMLElement {
       this.dispatchEvent(new CustomEvent('clear-canvas'));
     });
 
-    const exportBtn = this.shadowRoot.getElementById('export-svg') as HTMLButtonElement;
-    exportBtn?.addEventListener('click', () => {
-      this.dispatchEvent(new CustomEvent('export-svg'));
-    });
-
-    const savePngBtn = this.shadowRoot.getElementById('save-png') as HTMLButtonElement;
-    savePngBtn?.addEventListener('click', () => {
-      this.dispatchEvent(new CustomEvent('save-png'));
-    });
+    // Remove all event listeners from export-svg and save-png
+    const exportSvg = this.shadowRoot.getElementById('export-svg');
+    if (exportSvg) {
+      exportSvg.replaceWith(exportSvg.cloneNode(true));
+    }
+    const savePng = this.shadowRoot.getElementById('save-png');
+    if (savePng) {
+      savePng.replaceWith(savePng.cloneNode(true));
+    }
 
     // Preset buttons
     const presetOptions = this.shadowRoot.querySelectorAll('.preset-option');
@@ -453,6 +451,16 @@ class DrawingControls extends HTMLElement {
         gutter: parseInt(gutterInput?.value || '10')
       }
     }));
+  }
+
+  // Allow external code to set the export anchor's href/download
+  public setExportHref(href: string, filename?: string) {
+    if (!this.shadowRoot) return;
+    const exportLink = this.shadowRoot.getElementById('export-svg') as HTMLAnchorElement | null;
+    if (exportLink) {
+      exportLink.href = href;
+      if (filename) exportLink.download = filename;
+    }
   }
 
   private checkPresetMatch() {
