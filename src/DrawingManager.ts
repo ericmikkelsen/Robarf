@@ -484,65 +484,6 @@ export class DrawingManager {
     return svgBlob;
   }
 
-  // Export to PNG Blob
-  exportToPngBlob(): Blob {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Failed to create 2D context');
-
-    const viewBox = this.svg.viewBox.baseVal;
-    canvas.width = viewBox.width;
-    canvas.height = viewBox.height;
-
-    // Draw each group onto the canvas
-    this.strokeGroups.forEach((group) => {
-      const svgData = new XMLSerializer().serializeToString(group);
-      const img = new window.Image();
-      const svgBlob = new Blob([svgData], { type: 'image/svg+xml' });
-      const svgUrl = URL.createObjectURL(svgBlob);
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0);
-        URL.revokeObjectURL(svgUrl);
-      };
-      img.src = svgUrl;
-    });
-
-    // Convert canvas to PNG Blob
-    canvas.toBlob((blob) => {
-      // handle blob (e.g., save or return via callback)
-    }, 'image/png');
-    return;
-  }
-
-  // Export to JPEG Blob
-  exportToJpegBlob(quality: number = 0.92): Blob {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Failed to create 2D context');
-
-    const viewBox = this.svg.viewBox.baseVal;
-    canvas.width = viewBox.width;
-    canvas.height = viewBox.height;
-
-    // Draw each group onto the canvas
-    this.strokeGroups.forEach((group) => {
-      const svgData = new XMLSerializer().serializeToString(group);
-      const img = new window.Image();
-      const svgBlob = new Blob([svgData], { type: 'image/svg+xml' });
-      const svgUrl = URL.createObjectURL(svgBlob);
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0);
-        URL.revokeObjectURL(svgUrl);
-      };
-      img.src = svgUrl;
-    });
-
-    // Convert canvas to JPEG Blob
-    canvas.toBlob((blob) => {
-      // handle blob (e.g., save or return via callback)
-    }, 'image/jpeg', quality);
-    return;
-  }
 
   // PDF export removed: no external dependencies allowed
 
