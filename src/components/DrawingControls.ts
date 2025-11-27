@@ -287,57 +287,28 @@ class DrawingControls extends HTMLElement {
     `;
   }
 
+
   setupEventListeners() {
     if (!this.shadowRoot) return;
 
-    // Range input updates
-    const strokeWidth = this.shadowRoot.getElementById('stroke-width') as HTMLInputElement;
-    const strokeWidthValue = this.shadowRoot.getElementById('stroke-width-value');
-    const numPaths = this.shadowRoot.getElementById('num-paths') as HTMLInputElement;
-    const numPathsValue = this.shadowRoot.getElementById('num-paths-value');
-    const gutter = this.shadowRoot.getElementById('gutter') as HTMLInputElement;
-    const gutterValue = this.shadowRoot.getElementById('gutter-value');
-    const colorRandomness = this.shadowRoot.getElementById('color-randomness') as HTMLInputElement;
-    const colorRandomnessValue = this.shadowRoot.getElementById('color-randomness-value');
-    const strokeRandomness = this.shadowRoot.getElementById('stroke-randomness') as HTMLInputElement;
-    const strokeRandomnessValue = this.shadowRoot.getElementById('stroke-randomness-value');
+    // Helper for range input event binding
+    const bindRangeInput = (inputId: string, valueId: string, eventName: string, valueTransform: (v: string) => any, extra?: () => void) => {
+      const input = this.shadowRoot!.getElementById(inputId) as HTMLInputElement;
+      const valueEl = this.shadowRoot!.getElementById(valueId);
+      input?.addEventListener('input', () => {
+        if (valueEl) valueEl.textContent = valueTransform(input.value);
+        this.dispatchEvent(new CustomEvent(eventName, { detail: { value: valueTransform(input.value) } }));
+        if (extra) extra();
+      });
+    };
+
+    bindRangeInput('stroke-width', 'stroke-width-value', 'stroke-width-change', v => parseInt(v), () => this.checkPresetMatch());
+    bindRangeInput('num-paths', 'num-paths-value', 'generate-flow-field', v => parseInt(v) + ' paths', () => { this.dispatchFlowFieldSettingsUpdate(); this.checkPresetMatch(); });
+    bindRangeInput('gutter', 'gutter-value', 'generate-flow-field', v => v + 'px', () => { this.dispatchFlowFieldSettingsUpdate(); this.checkPresetMatch(); });
+    bindRangeInput('color-randomness', 'color-randomness-value', 'color-randomness-change', v => v + '%');
+    bindRangeInput('stroke-randomness', 'stroke-randomness-value', 'stroke-randomness-change', v => v + '%');
+
     const gradientColors = this.shadowRoot.getElementById('gradient-colors') as HTMLInputElement;
-
-    strokeWidth?.addEventListener('input', () => {
-      if (strokeWidthValue) strokeWidthValue.textContent = `${strokeWidth.value}px`;
-      this.dispatchEvent(new CustomEvent('stroke-width-change', { 
-        detail: { value: parseInt(strokeWidth.value) }
-      }));
-      this.checkPresetMatch();
-    });
-
-    numPaths?.addEventListener('input', () => {
-      if (numPathsValue) numPathsValue.textContent = `${numPaths.value} paths`;
-      this.dispatchFlowFieldSettingsUpdate();
-      this.checkPresetMatch();
-    });
-
-    gutter?.addEventListener('input', () => {
-      if (gutterValue) gutterValue.textContent = `${gutter.value}px`;
-      this.dispatchFlowFieldSettingsUpdate();
-      this.checkPresetMatch();
-    });
-
-    colorRandomness?.addEventListener('input', () => {
-      if (colorRandomnessValue) colorRandomnessValue.textContent = `${colorRandomness.value}%`;
-      this.dispatchEvent(new CustomEvent('color-randomness-change', {
-        detail: { value: parseInt(colorRandomness.value) }
-      }));
-    });
-
-    strokeRandomness?.addEventListener('input', () => {
-      if (strokeRandomnessValue) strokeRandomnessValue.textContent = `${strokeRandomness.value}%`;
-      this.dispatchEvent(new CustomEvent('stroke-randomness-change', {
-        detail: { value: parseInt(strokeRandomness.value) }
-      }));
-    });
-
-    // Gradient toggle
     gradientColors?.addEventListener('change', () => {
       this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
         detail: { enabled: !!gradientColors.checked }

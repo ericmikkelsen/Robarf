@@ -4,6 +4,37 @@ import { DrawingManager } from './DrawingManager.ts';
 import { WorkerManager } from './WorkerManager.ts';
 
 class RobarfApp {
+    // Helper for custom event dispatching
+    private handleControlEvent(event: CustomEvent) {
+      const { type, detail } = event;
+      switch (type) {
+        case 'stroke-width-change':
+          this.drawingManager.setStrokeWidth(detail.value);
+          break;
+        case 'background-color-change': {
+          const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
+          if (canvas) canvas.style.backgroundColor = detail.color;
+          const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
+          if (rasterCanvas) rasterCanvas.style.backgroundColor = detail.color;
+          break;
+        }
+        case 'flow-stroke-color-change':
+          this.drawingManager.setFlowStrokeColor(detail.color);
+          break;
+        case 'color-randomness-change':
+          this.drawingManager.setColorRandomness(detail.value);
+          break;
+        case 'stroke-randomness-change':
+          this.drawingManager.setStrokeRandomness(detail.value);
+          break;
+        case 'gradient-colors-toggle':
+          this.drawingManager.setGradientMode(detail.enabled);
+          break;
+        case 'toggle-grid':
+          this.drawingManager.setShowGrid(!!detail.show);
+          break;
+      }
+    }
   private drawingManager: DrawingManager;
   private workerManager: WorkerManager;
   private controls: HTMLElement;
@@ -67,15 +98,14 @@ class RobarfApp {
     canvas.addEventListener('stroke-in-progress', (e: Event) => this.handleStrokeInProgress(e as CustomEvent));
 
     // Control events
-    this.controls.addEventListener('stroke-width-change', (e: Event) => this.handleStrokeWidthChange(e as CustomEvent));
-    // drawing-mode removed
-    this.controls.addEventListener('toggle-grid', (e: Event) => this.handleToggleGrid(e as CustomEvent));
-    this.controls.addEventListener('background-color-change', (e: Event) => this.handleBackgroundColorChange(e as CustomEvent));
-    this.controls.addEventListener('flow-stroke-color-change', (e: Event) => this.handleFlowStrokeColorChange(e as CustomEvent));
-    this.controls.addEventListener('color-randomness-change', (e: Event) => this.handleColorRandomnessChange(e as CustomEvent));
-    this.controls.addEventListener('stroke-randomness-change', (e: Event) => this.handleStrokeRandomnessChange(e as CustomEvent));
+    this.controls.addEventListener('stroke-width-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
+    this.controls.addEventListener('toggle-grid', (e: Event) => this.handleControlEvent(e as CustomEvent));
+    this.controls.addEventListener('background-color-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
+    this.controls.addEventListener('flow-stroke-color-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
+    this.controls.addEventListener('color-randomness-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
+    this.controls.addEventListener('stroke-randomness-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
+    this.controls.addEventListener('gradient-colors-toggle', (e: Event) => this.handleControlEvent(e as CustomEvent));
     this.controls.addEventListener('generate-flow-field', (e: Event) => this.handleGenerateFlowField(e as CustomEvent));
-    this.controls.addEventListener('gradient-colors-toggle', (e: Event) => this.handleGradientColorsToggle(e as CustomEvent));
     this.controls.addEventListener('clear-canvas', () => this.handleClearCanvas());
     this.controls.addEventListener('export-svg', () => this.handleExportSvg());
     this.controls.addEventListener('save-png', () => this.handleSavePng());
@@ -102,12 +132,9 @@ class RobarfApp {
       this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see paths running parallel to your path.`);
     }
 
-    // Keep the export link up to date so the user can immediately download the latest SVG
-    try {
-      this.drawingManager.setupExportLink('export-svg');
-    } catch (err) {
-      // Non-fatal; log and continue
-      console.warn('Failed to update export link after stroke:', err);
+    // Notify DrawingControls to update export links (if needed)
+    if ('updateExportLinks' in this.controls) {
+      (this.controls as any).updateExportLinks(this.drawingManager);
     }
   }
 
@@ -229,7 +256,8 @@ class RobarfApp {
         this.flowFieldSettings.numPaths,
         pathPoints,
         this.flowFieldSettings.gutter,
-        this.drawingManager.getStrokeWidth()
+        this.drawingManager.getStrokeWidth(),
+        this.drawingManager.strokeRandomness // Pass randomness to worker
       );
 
       const paths = flowPaths;
@@ -264,8 +292,13 @@ class RobarfApp {
 
   private async handleExportSvg() {
     try {
-      await this.drawingManager.setupExportLink('export-svg');
-      // Trigger download programmatically. Prefer shadow root anchor in drawing-controls if present.
+      // Get SVG string from DrawingManager
+      const svgString = this.drawingManager.getSvgString();
+      // Ask DrawingControls to update the export link
+      if ('setExportSvg' in this.controls) {
+        (this.controls as any).setExportSvg(svgString);
+      }
+      // Trigger download programmatically
       const controlsEl = this.controls as HTMLElement;
       let exportAnchor: HTMLAnchorElement | null = null;
       if ((controlsEl as any).shadowRoot) {
@@ -275,7 +308,6 @@ class RobarfApp {
         exportAnchor = document.getElementById('export-svg') as HTMLAnchorElement | null;
       }
       if (exportAnchor) {
-        // Use a small timeout to ensure the browser has applied the new href before click
         setTimeout(() => exportAnchor!.click(), 50);
       }
       this.updateStatus('SVG export link is ready.');
@@ -288,61 +320,23 @@ class RobarfApp {
   private async handleSavePng() {
     try {
       this.updateStatus('Generating PNG...');
-      const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
-      const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
-      const rect = canvas.getBoundingClientRect();
-      const svgData = this.drawingManager.exportSVG();
-      
-      // Create an image from the SVG
-      const img = new Image();
-      const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(svgBlob);
-      
-      img.onload = () => {
-        // Create a canvas to render the image
-        const pngCanvas = document.createElement('canvas');
-        pngCanvas.width = rect.width;
-        pngCanvas.height = rect.height;
-        const ctx = pngCanvas.getContext('2d');
-        
-        if (ctx) {
-          // Fill background color first
-          const bgColor = canvas.style.backgroundColor || '#2a1a3d';
-          ctx.fillStyle = bgColor;
-          ctx.fillRect(0, 0, rect.width, rect.height);
-          
-          // Draw the raster canvas first (completed strokes)
-          if (rasterCanvas) {
-            ctx.drawImage(rasterCanvas, 0, 0);
-          }
-          
-          // Draw the active SVG on top (current stroke being drawn)
-          ctx.drawImage(img, 0, 0, rect.width, rect.height);
-          
-          // Convert to PNG and download
-          pngCanvas.toBlob((blob) => {
-            if (blob) {
-              const pngUrl = URL.createObjectURL(blob);
-              const link = document.createElement('a');
-              link.href = pngUrl;
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-              URL.revokeObjectURL(pngUrl);
-              this.updateStatus('PNG saved successfully.');
-            }
-          }, 'image/png');
-        }
-        
-        URL.revokeObjectURL(url);
-      };
-      
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        this.updateStatus('PNG export failed.');
-      };
-      
-      img.src = url;
+      const pngBlob = await this.drawingManager.getPngBlob();
+      if ('setExportPng' in this.controls) {
+        (this.controls as any).setExportPng(pngBlob);
+      }
+      // Trigger download programmatically
+      const controlsEl = this.controls as HTMLElement;
+      let pngAnchor: HTMLAnchorElement | null = null;
+      if ((controlsEl as any).shadowRoot) {
+        pngAnchor = (controlsEl as any).shadowRoot.getElementById('save-png') as HTMLAnchorElement | null;
+      }
+      if (!pngAnchor) {
+        pngAnchor = document.getElementById('save-png') as HTMLAnchorElement | null;
+      }
+      if (pngAnchor) {
+        setTimeout(() => pngAnchor!.click(), 50);
+      }
+      this.updateStatus('PNG export link is ready.');
     } catch (error) {
       console.error('PNG export failed:', error);
       this.updateStatus('PNG export failed.');

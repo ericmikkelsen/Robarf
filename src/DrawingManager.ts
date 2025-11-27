@@ -1,5 +1,50 @@
+// PDF export removed: no external dependencies allowed
 // SVG Drawing Handler with Enhanced UX
 export class DrawingManager {
+    /**
+     * Returns the SVG string for export (for DrawingControls to use).
+     */
+    public getSvgString(): string {
+      return new XMLSerializer().serializeToString(this.memorySvg);
+    }
+
+    /**
+     * Returns a PNG Blob of the current drawing (for DrawingControls to use).
+     */
+    /**
+     * Utility: Draws SVG groups to a canvas context.
+     */
+    private async drawGroupsToCanvas(ctx: CanvasRenderingContext2D, groups: SVGGElement[], width: number, height: number): Promise<void> {
+      for (const group of groups) {
+        const svgData = new XMLSerializer().serializeToString(group);
+        const img = new window.Image();
+        const svgBlob = new Blob([svgData], { type: 'image/svg+xml' });
+        const svgUrl = URL.createObjectURL(svgBlob);
+        await new Promise<void>((resolve) => {
+          img.onload = () => {
+            ctx.drawImage(img, 0, 0, width, height);
+            URL.revokeObjectURL(svgUrl);
+            resolve();
+          };
+          img.src = svgUrl;
+        });
+      }
+    }
+
+    public async getPngBlob(): Promise<Blob> {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Failed to create 2D context');
+      const viewBox = this.svg.viewBox.baseVal;
+      canvas.width = viewBox.width;
+      canvas.height = viewBox.height;
+      await this.drawGroupsToCanvas(ctx, this.strokeGroups, viewBox.width, viewBox.height);
+      return await new Promise<Blob>((resolve) => {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+        }, 'image/png');
+      });
+    }
   private svg: SVGSVGElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -32,7 +77,6 @@ export class DrawingManager {
 
   constructor(svgElement: SVGSVGElement) {
     this.svg = svgElement;
-
     // Get the canvas element
     const canvasElement = document.getElementById('raster-canvas') as HTMLCanvasElement;
     if (!canvasElement) {
@@ -48,12 +92,10 @@ export class DrawingManager {
     this.setupLayers();
     this.setupEventListeners();
     this.setupViewBox();
-    this.createCursorIndicator();
 
     // Create in-memory SVG for completed strokes
     this.memorySvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.memorySvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    this.memorySvg.setAttribute('width', this.svg.getAttribute('width') || '800');
     this.memorySvg.setAttribute('height', this.svg.getAttribute('height') || '600');
     this.memorySvg.setAttribute('viewBox', this.svg.getAttribute('viewBox') || '0 0 800 600');
 
@@ -322,6 +364,7 @@ export class DrawingManager {
 
   /**
    * Fades a group to canvas, then calls onFadeComplete.
+   * Ensures stroke transparency is preserved on the canvas.
    */
   private drawGroupToCanvasWithFade(group: SVGGElement, onFadeComplete?: () => void) {
     const viewBox = this.svg.viewBox.baseVal;
@@ -341,11 +384,21 @@ export class DrawingManager {
       tempSvg.setAttribute('height', String(viewBox.height));
       tempSvg.setAttribute('viewBox', `0 0 ${viewBox.width} ${viewBox.height}`);
       const fadedGroup = group.cloneNode(true) as SVGGElement;
+      // Fix: ensure child paths are present and opacity is set correctly
+      const childPaths = Array.from(group.querySelectorAll('path'));
+      if (childPaths.length > 0) {
+        fadedGroup.innerHTML = '';
+        childPaths.forEach((p) => {
+          const clonedPath = p.cloneNode(true) as SVGPathElement;
+          // Multiply original opacity by fade opacity
+          const origOpacity = parseFloat(clonedPath.getAttribute('opacity') || '1');
+          const newOpacity = Math.max(0, Math.min(1, origOpacity * opacity));
+          clonedPath.setAttribute('opacity', String(newOpacity));
+          clonedPath.style.opacity = String(newOpacity);
+          fadedGroup.appendChild(clonedPath);
+        });
+      }
       fadedGroup.setAttribute('opacity', String(opacity));
-      fadedGroup.querySelectorAll('path').forEach((p) => {
-        (p as SVGPathElement).setAttribute('opacity', String(opacity));
-        (p as SVGPathElement).style.opacity = String(opacity);
-      });
       tempSvg.appendChild(fadedGroup);
       const svgData = new XMLSerializer().serializeToString(tempSvg);
       const img = new window.Image();
@@ -369,63 +422,133 @@ export class DrawingManager {
       };
       img.src = svgUrl;
     };
+
     fade();
   }
 
-  // Draw a single SVG group to the canvas, fade out over 0.5s, then remove
-  private drawGroupToCanvas(group: SVGGElement) {
-    const viewBox = this.svg.viewBox.baseVal;
-    // Create a temporary SVG containing only this group
-    const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    tempSvg.setAttribute('width', String(viewBox.width));
-    tempSvg.setAttribute('height', String(viewBox.height));
-    tempSvg.setAttribute('viewBox', `0 0 ${viewBox.width} ${viewBox.height}`);
-    tempSvg.appendChild(group.cloneNode(true));
-    // Add background only if desired (optional)
-    // const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
-    // const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    // bgRect.setAttribute('width', '100%');
-    // bgRect.setAttribute('height', '100%');
-    // bgRect.setAttribute('fill', bgColor);
-    // tempSvg.insertBefore(bgRect, tempSvg.firstChild);
-    const ctx = this.canvas.getContext('2d');
-    if (!ctx) return;
-    const svgData = new XMLSerializer().serializeToString(tempSvg);
-    const img = new window.Image();
-    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-    const svgUrl = URL.createObjectURL(svgBlob);
-    img.onload = () => {
-      ctx.drawImage(img, 0, 0, viewBox.width, viewBox.height);
-      URL.revokeObjectURL(svgUrl);
-    };
-    img.src = svgUrl;
+  private clearPreview() {
+    if (this.previewPath) {
+      this.previewPath.remove();
+      this.previewPath = null;
+    }
+  }
+
+  private randomizeColor(baseColor: string, randomness: number): string {
+    const rand = (min: number, max: number) => Math.random() * (max - min) + min;
+    const hex = (c: number) => Math.round(c).toString(16).padStart(2, '0');
+    const rgb = baseColor.match(/\w\w/g)?.map((c) => parseInt(c, 16));
+    if (!rgb) return baseColor;
+
+    const r = Math.max(0, Math.min(255, rgb[0] + rand(-randomness, randomness)));
+    const g = Math.max(0, Math.min(255, rgb[1] + rand(-randomness, randomness)));
+    const b = Math.max(0, Math.min(255, rgb[2] + rand(-randomness, randomness)));
+
+    return `#${hex(r)}${hex(g)}${hex(b)}`;
   }
 
   private smoothPath() {
-    if (!this.currentPath || this.currentPoints.length < 3) return;
+    if (!this.currentPath) return;
 
-    let pathData = `M ${this.currentPoints[0].x} ${this.currentPoints[0].y}`;
+    const points = this.currentPoints;
+    const n = points.length;
 
-    for (let i = 1; i < this.currentPoints.length - 1; i++) {
-      const current = this.currentPoints[i];
-      const next = this.currentPoints[i + 1];
-      const controlX = current.x;
-      const controlY = current.y;
-      const endX = (current.x + next.x) / 2;
-      const endY = (current.y + next.y) / 2;
+    if (n < 2) return;
 
-      pathData += ` Q ${controlX} ${controlY} ${endX} ${endY}`;
+    let pathData = `M ${points[0].x} ${points[0].y}`;
+
+    // Add a smoothing factor based on the distance between points
+    const getControlPoint = (p1: { x: number; y: number }, p2: { x: number; y: number }) => {
+      const cp = {
+        x: (p1.x + p2.x) / 2,
+        y: (p1.y + p2.y) / 2
+      };
+      return cp;
+    };
+
+    for (let i = 1; i < n; i++) {
+      const p0 = points[i - 1];
+      const p1 = points[i];
+      const cp = getControlPoint(p0, p1);
+
+      pathData += ` Q ${cp.x} ${cp.y} ${p1.x} ${p1.y}`;
     }
-
-    // Add final point
-    const last = this.currentPoints[this.currentPoints.length - 1];
-    pathData += ` T ${last.x} ${last.y}`;
 
     this.currentPath.setAttribute('d', pathData);
   }
 
-  // Erase functionality removed
+  // Export to SVG Blob
+  exportToSvgBlob(): Blob {
+    const serializer = new XMLSerializer();
+    const svgString = serializer.serializeToString(this.memorySvg);
+    const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    return svgBlob;
+  }
+
+  // Export to PNG Blob
+  exportToPngBlob(): Blob {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Failed to create 2D context');
+
+    const viewBox = this.svg.viewBox.baseVal;
+    canvas.width = viewBox.width;
+    canvas.height = viewBox.height;
+
+    // Draw each group onto the canvas
+    this.strokeGroups.forEach((group) => {
+      const svgData = new XMLSerializer().serializeToString(group);
+      const img = new window.Image();
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(svgUrl);
+      };
+      img.src = svgUrl;
+    });
+
+    // Convert canvas to PNG Blob
+    canvas.toBlob((blob) => {
+      // handle blob (e.g., save or return via callback)
+    }, 'image/png');
+    return;
+  }
+
+  // Export to JPEG Blob
+  exportToJpegBlob(quality: number = 0.92): Blob {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Failed to create 2D context');
+
+    const viewBox = this.svg.viewBox.baseVal;
+    canvas.width = viewBox.width;
+    canvas.height = viewBox.height;
+
+    // Draw each group onto the canvas
+    this.strokeGroups.forEach((group) => {
+      const svgData = new XMLSerializer().serializeToString(group);
+      const img = new window.Image();
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(svgUrl);
+      };
+      img.src = svgUrl;
+    });
+
+    // Convert canvas to JPEG Blob
+    canvas.toBlob((blob) => {
+      // handle blob (e.g., save or return via callback)
+    }, 'image/jpeg', quality);
+    return;
+  }
+
+  // PDF export removed: no external dependencies allowed
+
+  public setGradientMode(enabled: boolean) {
+    this.gradientMode = enabled;
+  }
 
   public setStrokeWidth(width: number) {
     this.strokeWidth = width;
@@ -438,103 +561,19 @@ export class DrawingManager {
     return this.strokeWidth;
   }
 
-  public setFlowStrokeColor(color: string) {
-    this.flowStrokeColor = color;
-  }
-
-  public setColorRandomness(randomness: number) {
-    this.colorRandomness = randomness;
-  }
-
-  public setStrokeRandomness(randomness: number) {
-    this.strokeRandomness = randomness;
-  }
-
-  public setGradientMode(enabled: boolean) {
-    this.gradientMode = enabled;
-  }
-
-  private randomizeColor(baseColor: string, randomness: number): string {
-    if (randomness === 0) return baseColor;
-
-    if (randomness === 100) {
-      // At 100%, generate completely random colors
-      const newR = Math.floor(Math.random() * 255);
-      const newG = Math.floor(Math.random() * 255);
-      const newB = Math.floor(Math.random() * 255);
-      return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-    }
-
-    const hex = baseColor.replace('#', '');
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-
-    // Interpolate between base color and random color based on randomness
-    const randomR = Math.floor(Math.random() * 255);
-    const randomG = Math.floor(Math.random() * 255);
-    const randomB = Math.floor(Math.random() * 255);
-
-    const factor = randomness / 100;
-    const newR = Math.round(r * (1 - factor) + randomR * factor);
-    const newG = Math.round(g * (1 - factor) + randomG * factor);
-    const newB = Math.round(b * (1 - factor) + randomB * factor);
-
-    return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-  }
-
-  // Drawing mode removed
-
-  // rasterizeStrokeGroup removed (no longer needed)
-
-  // Resize raster canvas and redraw all previously rasterized groups without distortion
-  public resizeAndRedraw(width: number, height: number) {
-    this.canvas.width = width;
-    this.canvas.height = height;
-    this.ctx.clearRect(0, 0, width, height);
-    const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
-    this.ctx.fillStyle = bgColor;
-    this.ctx.fillRect(0, 0, width, height);
-    // Optionally, redraw the in-memory SVG to canvas if needed
-  }
-
-  // absorbLiveGroupsToRasterized removed (no longer needed)
-
-  // redrawRasterizedToCanvas removed (no longer needed)
-
-  public clearCanvas() {
-    this.strokeGroups.forEach(group => group.remove());
-    this.strokeGroups = [];
-    this.currentPath = null;
-    this.currentPoints = [];
-    this.isDrawing = false;
-
-    // Clear the in-memory SVG
-    while (this.memorySvg.firstChild) {
-      this.memorySvg.removeChild(this.memorySvg.firstChild);
-    }
-
-    // Clear the raster canvas
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-  }
-
   public getStrokeGroups(): SVGGElement[] {
     return this.strokeGroups.slice();
   }
 
-  public clearGeneratedPathsFromGroup(group: SVGGElement) {
-    // Remove all generated-stroke paths, but keep the human-stroke
-    const generatedPaths = group.querySelectorAll('.generated-stroke');
-    generatedPaths.forEach(path => path.remove());
-  }
+  // Removed: setupExportLink. DrawingControls should manage export links internally.
 
   public addGeneratedPaths(group: SVGGElement, paths: number[][], shouldUpdateColors: boolean = true) {
-    // If no paths were generated (e.g., transient worker issue), keep existing ones intact
+    // Restore: ensure generated paths are appended to the group and not removed prematurely
     if (!paths || paths.length === 0) {
       return;
     }
+    // Remove only excess generated paths, not all
     const existingPaths = Array.from(group.querySelectorAll('.generated-stroke')) as SVGPathElement[];
-
     // Prepare gradient colors if enabled (include human stroke as center)
     let gradientColors: string[] | null = null;
     let centerIndex = 0;
@@ -547,7 +586,6 @@ export class DrawingManager {
       const steps = paths.length + 1; // include human path
       gradientColors = this.interpolateColors(anchorColors, steps);
       centerIndex = Math.floor(steps / 2);
-      // Assign color to human stroke based on center index only when updating colors
       if (shouldUpdateColors) {
         const human = group.querySelector('.human-stroke') as SVGPathElement | null;
         if (human) {
@@ -555,387 +593,126 @@ export class DrawingManager {
         }
       }
     }
-
-    paths.forEach((pathPoints, index) => {
-      if (pathPoints.length < 4) return; // Need at least 2 points (x,y pairs)
-
-      // Reuse existing path element if available, otherwise create new one
-      let path: SVGPathElement;
-      const isNewPath = index >= existingPaths.length;
-
-      if (!isNewPath) {
-        path = existingPaths[index];
-      } else {
-        path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.classList.add('generated-stroke');
-        // Set color immediately on creation
-        let colorIndex = index;
-        if (this.gradientMode && gradientColors) {
-          // Shift index to skip center (human stroke)
-          colorIndex = index >= centerIndex ? index + 1 : index;
-        }
-        const strokeColor = this.gradientMode && gradientColors ? gradientColors[colorIndex] : this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
-        path.setAttribute('stroke', strokeColor);
-        path.setAttribute('stroke-linecap', 'round');
-        path.setAttribute('stroke-linejoin', 'round');
-        path.setAttribute('vector-effect', 'non-scaling-stroke');
-        path.setAttribute('fill', 'none');
-
-        // Set initial opacity
-        const opacity = 0.6 + Math.random() * 0.3;
-        path.style.opacity = opacity.toString();
-
-        // Set randomized stroke width on creation
-        const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
-        const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
-        path.setAttribute('stroke-width', randomizedWidth.toString());
-
-        group.appendChild(path);
-      }
-
-      // Only update colors if requested (for throttling) and not a new path
-      if (shouldUpdateColors && !isNewPath) {
-        let colorIndex = index;
-        if (this.gradientMode && gradientColors) {
-          colorIndex = index >= centerIndex ? index + 1 : index;
-        }
-        const strokeColor = this.gradientMode && gradientColors ? gradientColors[colorIndex] : this.randomizeColor(this.flowStrokeColor, this.colorRandomness);
-        path.setAttribute('stroke', strokeColor);
-
-        const randomFactor = 1 + (Math.random() - 0.5) * (this.strokeRandomness / 100) * 4;
-        const randomizedWidth = Math.max(0.5, this.strokeWidth * randomFactor);
-        path.setAttribute('stroke-width', randomizedWidth.toString());
-      }
-
-      // Always update path data
-      // Create smooth continuous path using quadratic curves
-      const r = (n: number) => Math.round(n);
-      let pathData = `M ${r(pathPoints[0])} ${r(pathPoints[1])}`;
-
-      if (pathPoints.length >= 6) {
-        // Use smooth quadratic curves
-        for (let i = 2; i < pathPoints.length - 2; i += 2) {
-          const x = pathPoints[i];
-          const y = pathPoints[i + 1];
-          const nextX = pathPoints[i + 2];
-          const nextY = pathPoints[i + 3];
-
-          // Control point is current point, end at midpoint to next for smooth transition
-          const endX = (x + nextX) / 2;
-          const endY = (y + nextY) / 2;
-
-          pathData += ` Q ${r(x)} ${r(y)}, ${r(endX)} ${r(endY)}`;
-        }
-
-        // Final segment to last point
-        const lastX = pathPoints[pathPoints.length - 2];
-        const lastY = pathPoints[pathPoints.length - 1];
-        pathData += ` T ${r(lastX)} ${r(lastY)}`;
-      } else {
-        // Simple line for very short paths
-        for (let i = 2; i < pathPoints.length; i += 2) {
-          pathData += ` L ${r(pathPoints[i])} ${r(pathPoints[i + 1])}`;
-        }
-      }
-
-      path.setAttribute('d', pathData);
-    });
-
-    // Remove excess paths if we have fewer paths now
+    // Remove only excess generated paths, not all
     for (let i = paths.length; i < existingPaths.length; i++) {
-      existingPaths[i].remove();
+      if (existingPaths[i].parentNode === group) {
+        existingPaths[i].remove();
+      }
     }
+    // Ensure all generated paths are appended to the group
+    for (let i = existingPaths.length; i < paths.length; i++) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.classList.add('generated-stroke');
+      group.appendChild(path);
+    }
+    paths.forEach((pathPoints, index) => {
+      if (pathPoints.length < 4) return;
+      // Treat as polyline: M x1 y1 L x2 y2 L x3 y3 ...
+      let pathData = '';
+      for (let i = 0; i < pathPoints.length; i += 2) {
+        const x = pathPoints[i];
+        const y = pathPoints[i + 1];
+        if (i === 0) {
+          pathData += `M ${x} ${y}`;
+        } else {
+          pathData += ` L ${x} ${y}`;
+        }
+      }
+      const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      pathElement.setAttribute('d', pathData);
+      pathElement.setAttribute('class', 'generated-stroke');
+      pathElement.setAttribute('stroke', gradientColors ? gradientColors[index] : this.flowStrokeColor);
+      pathElement.setAttribute('stroke-width', this.strokeWidth.toString());
+      pathElement.setAttribute('stroke-linecap', 'round');
+      pathElement.setAttribute('stroke-linejoin', 'round');
+      pathElement.setAttribute('fill', 'none');
+      group.appendChild(pathElement);
+
+      if (gradientColors) {
+        // Create gradient definition for this path
+        const gradId = `grad-${index}`;
+        if (!this.svg.querySelector(`#${gradId}`)) {
+          const gradient = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+          gradient.id = gradId;
+          gradient.setAttribute('x1', '0%');
+          gradient.setAttribute('y1', '0%');
+          gradient.setAttribute('x2', '100%');
+          gradient.setAttribute('y2', '100%');
+
+          // Calculate color stops based on path index
+          const colorStopCount = 10;
+          for (let i = 0; i <= colorStopCount; i++) {
+            const colorIndex = Math.floor((i / colorStopCount) * gradientColors.length);
+            const color = gradientColors[colorIndex];
+            const stop = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+            stop.setAttribute('offset', `${(i / colorStopCount) * 100}%`);
+            stop.setAttribute('stop-color', color);
+            gradient.appendChild(stop);
+          }
+
+          this.svg.appendChild(gradient);
+        }
+      }
+    });
   }
 
-  private interpolateColors(anchors: string[], steps: number): string[] {
-    const hexToRgb = (hex: string) => {
-      const r = parseInt(hex.substring(1, 3), 16);
-      const g = parseInt(hex.substring(3, 5), 16);
-      const b = parseInt(hex.substring(5, 7), 16);
-      return { r, g, b };
-    };
-    const rgbToHex = (r: number, g: number, b: number) => `#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
-
-    const anchorRgbs = anchors.map(hexToRgb);
-    const segments = Math.max(1, anchors.length - 1);
+  private interpolateColors(colors: string[], steps: number): string[] {
     const result: string[] = [];
+    const stepSize = 1 / (steps - 1);
     for (let i = 0; i < steps; i++) {
-      const t = steps <= 1 ? 0 : i / (steps - 1);
-      const seg = Math.min(Math.floor(t * segments), segments - 1);
-      const segStartT = seg / segments;
-      const segEndT = (seg + 1) / segments;
-      const localT = segEndT === segStartT ? 0 : (t - segStartT) / (segEndT - segStartT);
-      const a = anchorRgbs[seg];
-      const b = anchorRgbs[Math.min(seg + 1, anchorRgbs.length - 1)];
-      const r = Math.round(a.r + (b.r - a.r) * localT);
-      const g = Math.round(a.g + (b.g - a.g) * localT);
-      const bC = Math.round(a.b + (b.b - a.b) * localT);
-      result.push(rgbToHex(r, g, bC));
+      const color = this.interpolateColor(colors, i * stepSize);
+      result.push(color);
     }
     return result;
   }
 
-  private clearPreview() {
-    if (this.previewPath) {
-      this.previewPath.remove();
-      this.previewPath = null;
-    }
+  private interpolateColor(colors: string[], factor: number): string {
+    const index = Math.floor(factor * (colors.length - 1));
+    const color1 = this.hexToRgb(colors[index]);
+    const color2 = this.hexToRgb(colors[index + 1]) || color1;
+    const ratio = (factor * (colors.length - 1)) - index;
+
+    const r = Math.round(color1.r + (color2.r - color1.r) * ratio);
+    const g = Math.round(color1.g + (color2.g - color1.g) * ratio);
+    const b = Math.round(color1.b + (color2.b - color1.b) * ratio);
+
+    return this.rgbToHex(r, g, b);
   }
 
-  public toggleGrid() {
-    this.showGrid = !this.showGrid;
-    const gridBg = this.svg.querySelector('#grid-background') as SVGRectElement;
-    if (gridBg) {
-      gridBg.setAttribute('opacity', this.showGrid ? '1' : '0');
+  private hexToRgb(hex: string) {
+    if (!hex) return { r: 0, g: 0, b: 0 };
+    hex = hex.replace('#', '');
+    if (hex.length === 3) {
+      hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
     }
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    return { r, g, b };
   }
 
-  public setShowGrid(show: boolean) {
-    this.showGrid = show;
-    const gridBg = this.svg.querySelector('#grid-background') as SVGRectElement;
-    if (gridBg) {
-      gridBg.setAttribute('opacity', show ? '1' : '0');
-    }
+  private rgbToHex(r: number, g: number, b: number): string {
+    const hex = (c: number) => c.toString(16).padStart(2, '0');
+    return `#${hex(r)}${hex(g)}${hex(b)}`;
   }
 
-  private generateExportFilename(): string {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    const hours = now.getHours();
-    const minutes = String(now.getMinutes()).padStart(2, '0');
-    const period = hours >= 12 ? 'pm' : 'am';
-    const formattedHours = String((hours % 12) || 12).padStart(2, '0');
-    return `robarf-artwork-${year}-${month}-${day}-${formattedHours}-${minutes}${period}.svg`;
-  }
+  public resizeAndRedraw(width: number, height: number) {
+    // Update SVG viewBox
+    this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
-  public exportSVG(): string {
-    // Clone the in-memory SVG and add background
-    const clone = this.memorySvg.cloneNode(true) as SVGSVGElement;
-    const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
-    const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    bgRect.setAttribute('width', '100%');
-    bgRect.setAttribute('height', '100%');
-    bgRect.setAttribute('fill', bgColor);
-    clone.insertBefore(bgRect, clone.firstChild);
-    return new XMLSerializer().serializeToString(clone);
-  }
+    // Update memory SVG dimensions
+    this.memorySvg.setAttribute('width', String(width));
+    this.memorySvg.setAttribute('height', String(height));
+    this.memorySvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
-  private findAnchorElement(id: string): HTMLAnchorElement | null {
-    // 1) Try the main document
-    const direct = document.getElementById(id) as HTMLAnchorElement | null;
-    if (direct) return direct;
-
-    // 2) Try the drawing-controls shadow root, if present
-    const controls = document.querySelector('drawing-controls') as HTMLElement | null;
-    if (controls && (controls as any).shadowRoot) {
-      const anchorInShadow = (controls as any).shadowRoot.getElementById(id) as HTMLAnchorElement | null;
-      if (anchorInShadow) return anchorInShadow;
-      const q = (controls as any).shadowRoot.querySelector(`#${id}`) as HTMLAnchorElement | null;
-      if (q) return q;
-    }
-
-    // 3) As a last resort, try a query selector on the main document
-    return document.querySelector(`#${id}`) as HTMLAnchorElement | null;
-  }
-
-  private lastPngUrl: string | null = null;
-
-  public async setupExportPngLink(linkId: string): Promise<void> {
-    // Revoke previous PNG blob URL if present
-    if (this.lastPngUrl) {
-      try { URL.revokeObjectURL(this.lastPngUrl); } catch (e) { /* ignore */ }
-      this.lastPngUrl = null;
-    }
-
-    // Generate PNG from in-memory SVG
-    const filename = this.generateExportFilename().replace(/\.svg$/, '.png');
-    const rect = this.svg.getBoundingClientRect();
-    const pngCanvas = document.createElement('canvas');
-    pngCanvas.width = rect.width;
-    pngCanvas.height = rect.height;
-    const ctx = pngCanvas.getContext('2d');
-    if (ctx) {
-      // Fill background color first
-      const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
-      ctx.fillStyle = bgColor;
-      ctx.fillRect(0, 0, rect.width, rect.height);
-      // Draw the in-memory SVG as an image
-      const svgData = this.exportSVG();
-      const img = new window.Image();
-      const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-      const svgUrl = URL.createObjectURL(svgBlob);
-      await new Promise<void>((resolve) => {
-        img.onload = () => {
-          ctx.drawImage(img, 0, 0, rect.width, rect.height);
-          URL.revokeObjectURL(svgUrl);
-          resolve();
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(svgUrl);
-          resolve();
-        };
-        img.src = svgUrl;
-      });
-    }
-    // Convert to PNG blob
-    const blob: Blob = await new Promise((resolve) => pngCanvas.toBlob(b => resolve(b!), 'image/png'));
-    const url = URL.createObjectURL(blob);
-    this.lastPngUrl = url;
-
-    // Find the anchor (shadow DOM safe)
-    const applyHref = () => {
-      const foundLink = this.findAnchorElement(linkId);
-      if (foundLink) {
-        foundLink.href = url;
-        foundLink.download = filename;
-        foundLink.onclick = () => {
-          setTimeout(() => {
-            try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
-            this.lastPngUrl = null;
-          }, 1000);
-        };
-        return true;
-      }
-      return false;
-    };
-
-    // Retry logic for anchor presence
-    const MAX_RETRIES = 8;
-    await new Promise<void>((resolve) => {
-      const maxTime = Date.now() + (MAX_RETRIES * 50) + 200;
-      const checkResolve = () => {
-        const ok = applyHref();
-        if (ok) return resolve();
-        if (Date.now() > maxTime) return resolve();
-        setTimeout(checkResolve, 50);
-      };
-      checkResolve();
-    });
-  }
-
-  public async setupExportLink(linkId: string): Promise<void> {
-    const exportLink = this.findAnchorElement(linkId);
-    // Also support a method on the `drawing-controls` component for updating the export href
-    const controls = document.querySelector('drawing-controls') as any;
-    console.debug('[DrawingManager] setupExportLink: exportLink found?', !!exportLink, 'controls found?', !!controls, 'controls.setExportHref?', !!(controls && typeof controls.setExportHref === 'function'));
-
-    // Revoke previous generated export URL if present to avoid memory leaks
-    if (this.lastExportUrl) {
-      try {
-        URL.revokeObjectURL(this.lastExportUrl);
-      } catch (e) {
-        // ignore
-      }
-      this.lastExportUrl = null;
-    }
-
-    const svgData = this.exportSVG();
-    const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    this.lastExportUrl = url;
-
-    const filename = this.generateExportFilename();
-
-    // Helper that applies the url to the anchor or the component setter if present
-    const applyHref = () => {
-      const foundLink = this.findAnchorElement(linkId);
-      const controlsNow = document.querySelector('drawing-controls') as any;
-
-      if (controlsNow && typeof controlsNow.setExportHref === 'function') {
-        try { controlsNow.setExportHref(url, filename); } catch (e) { /* ignore */ }
-      }
-
-      if (foundLink) {
-        foundLink.href = url;
-        foundLink.download = filename;
-
-        // Revoke the object URL when the link is clicked to free memory
-        foundLink.onclick = () => {
-          setTimeout(() => {
-            try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
-            this.lastExportUrl = null;
-          }, 1000);
-        };
-        return true;
-      }
-
-      return false;
-    };
-
-    // If neither the anchor nor the controls setter are available yet, retry for a short while
-    const MAX_RETRIES = 8; // ~400ms backoff (50ms intervals)
-    let tries = 0;
-    const attemptApply = () => {
-      tries += 1;
-      const ok = applyHref();
-      if (!ok && tries < MAX_RETRIES) {
-        setTimeout(attemptApply, 50);
-        return;
-      }
-      if (!ok) {
-        console.error(`[DrawingManager] Export link with ID '${linkId}' not found and controls does not expose setExportHref() after ${tries} attempts.`);
-      }
-    };
-
-    // If the custom element is not yet defined, use the platform hook to wait and then attempt to apply
-    const controlsTag = 'drawing-controls';
-    const isDefined = customElements.get(controlsTag) !== undefined;
-    if (!isDefined) {
-      customElements.whenDefined(controlsTag).then(() => {
-        // Attempt immediately once the element is defined
-        attemptApply();
-      }).catch(() => {
-        // If waiting fails for some reason, still start our retry attempts in case elements are present later
-        attemptApply();
-      });
-    }
-
-    // Kick off an immediate attempt as well (covers the case where the element is already defined)
-    await new Promise<void>((resolve) => {
-      const maxTime = Date.now() + (MAX_RETRIES * 50) + 200; // a little extra slack
-      const checkResolve = () => {
-        // If we've applied href or exhausted tries, resolve; otherwise keep waiting
-        const ok = applyHref();
-        if (ok) return resolve();
-        if (Date.now() > maxTime) return resolve();
-        // Otherwise try again soon. This keeps the retry loop while letting resolve when done.
-        setTimeout(checkResolve, 50);
-      };
-      // Start resolution process
-      checkResolve();
-    });
-  }
-
-  // Add a helper to update the raster canvas from the in-memory SVG
-  private updateRasterCanvasFromMemorySvg() {
-    // Use the SVG's viewBox for correct scaling
-    const viewBox = this.svg.viewBox.baseVal;
-    this.canvas.width = viewBox.width;
-    this.canvas.height = viewBox.height;
-    // Match in-memory SVG dimensions to viewBox
-    this.memorySvg.setAttribute('width', String(viewBox.width));
-    this.memorySvg.setAttribute('height', String(viewBox.height));
-    this.memorySvg.setAttribute('viewBox', `0 0 ${viewBox.width} ${viewBox.height}`);
+    // Redraw all strokes on the canvas
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
-    // Fill background color
-    const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
-    ctx.fillStyle = bgColor;
-    ctx.fillRect(0, 0, viewBox.width, viewBox.height);
-    // Render in-memory SVG to canvas
-    const svgData = this.exportSVG();
-    const img = new window.Image();
-    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-    const svgUrl = URL.createObjectURL(svgBlob);
-    img.onload = () => {
-      ctx.clearRect(0, 0, viewBox.width, viewBox.height); // Prevent double fill
-      ctx.fillStyle = bgColor;
-      ctx.fillRect(0, 0, viewBox.width, viewBox.height);
-      ctx.drawImage(img, 0, 0, viewBox.width, viewBox.height);
-      URL.revokeObjectURL(svgUrl);
-    };
-    img.src = svgUrl;
+
+    // Clear the canvas
+    ctx.clearRect(0, 0, width, height);
+
+    // Redraw each stroke group
+    this.drawGroupsToCanvas(ctx, this.strokeGroups, width, height);
   }
 }
