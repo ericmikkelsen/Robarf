@@ -29,6 +29,19 @@ class DrawingControls extends HTMLElement {
             detail: { value: parseInt(strokeWidth.value) }
           }));
         }
+        // Dispatch color and stroke randomness
+        const colorRandomness = this.shadowRoot?.getElementById('color-randomness') as HTMLInputElement | null;
+        if (colorRandomness) {
+          this.dispatchEvent(new CustomEvent('color-randomness-change', {
+            detail: { value: parseInt(colorRandomness.value) }
+          }));
+        }
+        const strokeRandomness = this.shadowRoot?.getElementById('stroke-randomness') as HTMLInputElement | null;
+        if (strokeRandomness) {
+          this.dispatchEvent(new CustomEvent('stroke-randomness-change', {
+            detail: { value: parseInt(strokeRandomness.value) }
+          }));
+        }
         this.dispatchFlowFieldSettingsUpdate();
       }, 0);
     }
@@ -389,9 +402,25 @@ class DrawingControls extends HTMLElement {
     });
 
     // Remove all event listeners from export-svg and save-png
-    const exportSvg = this.shadowRoot.getElementById('export-svg');
+    const exportSvg = this.shadowRoot.getElementById('export-svg') as HTMLAnchorElement;
     if (exportSvg) {
-      exportSvg.replaceWith(exportSvg.cloneNode(true));
+      const newExportSvg = exportSvg.cloneNode(true) as HTMLAnchorElement;
+      exportSvg.replaceWith(newExportSvg);
+      
+      // Update href on mousedown/touchstart/keydown so it's ready before click
+      const updateExportHref = () => {
+        this.dispatchEvent(new CustomEvent('request-export-svg', {
+          bubbles: true,
+          composed: true
+        }));
+      };
+      newExportSvg.addEventListener('mousedown', updateExportHref);
+      newExportSvg.addEventListener('touchstart', updateExportHref);
+      newExportSvg.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          updateExportHref();
+        }
+      });
     }
     const savePng = this.shadowRoot.getElementById('save-png');
     if (savePng) {
@@ -472,6 +501,18 @@ class DrawingControls extends HTMLElement {
     if (exportLink) {
       exportLink.href = href;
       if (filename) exportLink.download = filename;
+    }
+  }
+  
+  // Set SVG content for export (creates blob URL)
+  public setExportSvg(svgString: string) {
+    if (!this.shadowRoot) return;
+    const exportLink = this.shadowRoot.getElementById('export-svg') as HTMLAnchorElement | null;
+    if (exportLink) {
+      const blob = new Blob([svgString], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      exportLink.href = url;
+      exportLink.download = 'drawing.svg';
     }
   }
 

@@ -17,11 +17,38 @@ export class DrawingManager {
         this.colorRandomness = value;
         console.log('Set colorRandomness:', value);
       }
+      
+      public setFlowStrokeColor(color: string) {
+        if (typeof color !== 'string' || !color) {
+          console.warn('Invalid flowStrokeColor value:', color);
+          return;
+        }
+        this.flowStrokeColor = color;
+        console.log('Set flowStrokeColor:', color);
+      }
     /**
      * Returns the SVG string for export (for DrawingControls to use).
+     * Syncs current stroke groups to memory SVG first.
      */
     public getSvgString(): string {
+      // Sync all current stroke groups to memory SVG before export
+      this.syncToMemorySvg();
       return new XMLSerializer().serializeToString(this.memorySvg);
+    }
+    
+    /**
+     * Sync all DOM stroke groups to memory SVG (for export)
+     */
+    private syncToMemorySvg(): void {
+      // Clear existing groups from memorySvg
+      while (this.memorySvg.firstChild) {
+        this.memorySvg.removeChild(this.memorySvg.firstChild);
+      }
+      // Clone all stroke groups from the drawing layer
+      for (const group of this.strokeGroups) {
+        const groupClone = group.cloneNode(true) as SVGGElement;
+        this.memorySvg.appendChild(groupClone);
+      }
     }
 
     /**
@@ -642,11 +669,12 @@ export class DrawingManager {
     if (!paths || paths.length === 0) {
       return;
     }
-    // Remove only excess generated paths, not all
+    // Get existing generated paths
     const existingPaths = Array.from(group.querySelectorAll('.generated-stroke')) as SVGPathElement[];
-    // Prepare gradient colors if enabled
+    
+    // Prepare gradient colors if enabled (only when updating colors)
     let gradientColors: string[] | null = null;
-    if (this.gradientMode) {
+    if (this.gradientMode && shouldUpdateColors) {
       const anchorsCount = 5;
       const anchorColors: string[] = [];
       // Anchor randomness scaled so 50% = what was 13%
@@ -662,20 +690,16 @@ export class DrawingManager {
         const j = Math.floor(Math.random() * (i + 1));
         [gradientColors[i], gradientColors[j]] = [gradientColors[j], gradientColors[i]];
       }
-      if (shouldUpdateColors) {
-        const human = group.querySelector('.human-stroke') as SVGPathElement | null;
-        if (human) {
-          // Human stroke gets a random color from the palette
-          const humanIndex = Math.floor(Math.random() * gradientColors.length);
-          human.setAttribute('stroke', gradientColors[humanIndex]);
-        }
+      const human = group.querySelector('.human-stroke') as SVGPathElement | null;
+      if (human) {
+        // Human stroke gets a random color from the palette
+        const humanIndex = Math.floor(Math.random() * gradientColors.length);
+        human.setAttribute('stroke', gradientColors[humanIndex]);
       }
     }
-    // Remove only excess generated paths, not all
+    // Hide excess generated paths instead of removing them (prevents pop-in/out)
     for (let i = paths.length; i < existingPaths.length; i++) {
-      if (existingPaths[i].parentNode === group) {
-        existingPaths[i].remove();
-      }
+      existingPaths[i].style.display = 'none';
     }
     // Ensure all generated paths exist in the group
     for (let i = existingPaths.length; i < paths.length; i++) {
@@ -696,6 +720,9 @@ export class DrawingManager {
       const pathElement = allGeneratedPaths[index];
       if (!pathElement) return;
       
+      // Make sure this path is visible (may have been hidden before)
+      pathElement.style.display = '';
+      
       // Treat as polyline: M x1 y1 L x2 y2 L x3 y3 ...
       let pathData = '';
       for (let i = 0; i < pathPoints.length; i += 2) {
@@ -708,13 +735,9 @@ export class DrawingManager {
         }
       }
       pathElement.setAttribute('d', pathData);
-      // Only update colors and stroke width every 12 frames
-      let strokeColor = gradientColors
-        ? gradientColors[index]
-        : this.flowStrokeColor;
-      // For each path, update color and width every 12 frames
-      let color;
-      let randWidth;
+      // For each path, update color and width only on color update frames
+      let color: string;
+      let randWidth: number;
       if (shouldUpdateColors) {
         if (gradientColors) {
           // Pick from shuffled gradient colors with additional per-path randomization
@@ -738,26 +761,27 @@ export class DrawingManager {
           ? Math.max(1, Math.round(baseWidth * 0.67 * (0.25 + Math.random() * randomness * 0.04)))
           : Math.round(baseWidth * 0.67);
         console.log(`[flow] path ${index} width:`, randWidth);
+        
+        // Apply color and width
+        pathElement.setAttribute('stroke', color);
+        pathElement.setAttribute('stroke-width', String(randWidth));
       } else {
-        // On non-update frames, if attributes are missing (first render), initialize with randomized values
+        // On non-update frames, only set attributes if they're missing (first render)
         const existingColor = pathElement.getAttribute('stroke');
         const existingWidthAttr = pathElement.getAttribute('stroke-width');
         if (!existingColor) {
           // Map colorRandomness (0-100) to a bounded factor
           const cr = Math.max(0, Math.min(100, this.colorRandomness));
-          if (gradientColors && this.gradientMode) {
-            // Pick from shuffled gradient colors with per-path randomization
-            const baseColor = gradientColors[index % gradientColors.length];
-            // Scaled so 50% = what was 13%
+          if (this.gradientMode) {
+            // Generate a simple randomized color from base
             const seedImpact = 4 + (cr / 100) * 17; // 4..21 channel shift
-            color = this.randomizeColor(baseColor, seedImpact);
+            color = this.randomizeColor(this.flowStrokeColor, seedImpact);
           } else {
             // Scaled so 50% = what was 13%
             const seedImpact = 6 + (cr / 100) * 30; // 6..36 channel shift
             color = this.randomizeColor(this.flowStrokeColor, seedImpact);
           }
-        } else {
-          color = existingColor;
+          pathElement.setAttribute('stroke', color);
         }
 
         if (!existingWidthAttr) {
@@ -767,12 +791,9 @@ export class DrawingManager {
           const span = 0.1 + (sr / 100) * 0.4; // 0.1..0.5 span around base
           const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
           randWidth = Math.max(1, Math.round(baseWidth * factor));
-        } else {
-          randWidth = parseFloat(existingWidthAttr) || this.strokeWidth;
+          pathElement.setAttribute('stroke-width', String(randWidth));
         }
       }
-      pathElement.setAttribute('stroke', color);
-      pathElement.setAttribute('stroke-width', randWidth.toString());
     });
   }
 

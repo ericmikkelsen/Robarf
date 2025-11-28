@@ -49,7 +49,6 @@ class RobarfApp {
     gutter: 10,
     baseGutter: 10  // Original gutter before pressure adjustment
   };
-  private pressureDisplay: HTMLElement | null = null;
   private forceTouchSupported = false;
   private touchRadiusSupported = false;
   private pressureGutterEnabled = false;
@@ -116,6 +115,7 @@ class RobarfApp {
     this.controls.addEventListener('export-svg', () => this.handleExportSvg());
     this.controls.addEventListener('save-png', () => this.handleSavePng());
     this.controls.addEventListener('pressure-gutter-toggle', (e: Event) => this.handlePressureGutterToggle(e as CustomEvent));
+    this.controls.addEventListener('request-export-svg', () => this.updateExportSvgLink());
 
     // Window resize
     window.addEventListener('resize', this.handleResize.bind(this));
@@ -125,16 +125,12 @@ class RobarfApp {
       canvas.addEventListener('webkitmouseforcechanged', (e: Event) => this.handleForceChange(e as MouseEvent));
       canvas.addEventListener('mousedown', (e: MouseEvent) => this.handleForceChange(e));
       canvas.addEventListener('mousemove', (e: MouseEvent) => this.handleForceChange(e));
-      canvas.addEventListener('mouseup', () => this.resetPressureDisplay());
-      canvas.addEventListener('mouseleave', () => this.resetPressureDisplay());
     }
 
     // Touch radius events (touch devices) - only if supported
     if (this.touchRadiusSupported) {
       canvas.addEventListener('touchstart', (e: TouchEvent) => this.handleTouchRadius(e), { passive: true });
       canvas.addEventListener('touchmove', (e: TouchEvent) => this.handleTouchRadius(e), { passive: true });
-      canvas.addEventListener('touchend', () => this.resetPressureDisplay());
-      canvas.addEventListener('touchcancel', () => this.resetPressureDisplay());
     }
   }
 
@@ -306,8 +302,8 @@ class RobarfApp {
       const strokeGroups = this.drawingManager.getStrokeGroups();
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
-        // Update colors every 25 frames during live generation
-        const shouldUpdateColors = this.liveGenerationFrameCount % 25 === 0;
+        // Update colors on first frame (1) or every 25 frames during live generation
+        const shouldUpdateColors = this.liveGenerationFrameCount === 1 || this.liveGenerationFrameCount % 25 === 0;
         this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {
@@ -328,6 +324,14 @@ class RobarfApp {
     this.drawingManager.clearCanvas();
     this.lastStrokeData = null;
     this.updateStatus('Canvas cleared. Ready to draw.');
+  }
+
+  // Update the export SVG link href (called on mousedown/touchstart/keydown)
+  private updateExportSvgLink() {
+    const svgString = this.drawingManager.getSvgString();
+    if ('setExportSvg' in this.controls) {
+      (this.controls as any).setExportSvg(svgString);
+    }
   }
 
   private async handleExportSvg() {
@@ -414,43 +418,12 @@ class RobarfApp {
     this.touchRadiusSupported = hasTouchRadius;
     
     console.log('[pressure] Force Touch:', hasForceTouch, '| Touch radius:', hasTouchRadius);
-    
-    // Determine label based on what's supported
-    const label = hasForceTouch ? 'Force Pressure' : 'Touch Radius';
-    
-    // Create pressure display element
-    const display = document.createElement('div');
-    display.id = 'pressure-display';
-    display.innerHTML = `
-      <div class="label">${label}</div>
-      <div class="value">0.00</div>
-    `;
-    document.body.appendChild(display);
-    this.pressureDisplay = display;
   }
 
   private handleForceChange(e: MouseEvent) {
     // Access webkitForce property (Mac Force Touch)
     const force = (e as any).webkitForce;
     if (force !== undefined) {
-      // Update pressure display
-      if (this.pressureDisplay) {
-        const valueEl = this.pressureDisplay.querySelector('.value');
-        if (valueEl) {
-          valueEl.textContent = force.toFixed(3);
-          // Color code based on force level
-          const normalClick = (MouseEvent as any).WEBKIT_FORCE_AT_MOUSE_DOWN || 1;
-          const forceClick = (MouseEvent as any).WEBKIT_FORCE_AT_FORCE_MOUSE_DOWN || 2;
-          if (force >= forceClick) {
-            valueEl.setAttribute('style', 'color: #f00;'); // Red for force click
-          } else if (force >= normalClick) {
-            valueEl.setAttribute('style', 'color: #ff0;'); // Yellow for normal click
-          } else {
-            valueEl.setAttribute('style', 'color: #0f0;'); // Green for light touch
-          }
-        }
-      }
-      
       // Normalize force to 0-1 range
       // Force typically ranges from 0 to 3, with 1 being normal click, 2+ being force click
       const normalizedPressure = Math.min(1, force / 3);
@@ -474,22 +447,6 @@ class RobarfApp {
     // Use the average radius as a simple measure
     const avgRadius = (radiusX + radiusY) / 2;
     
-    // Update pressure display
-    if (this.pressureDisplay) {
-      const valueEl = this.pressureDisplay.querySelector('.value');
-      if (valueEl) {
-        valueEl.textContent = avgRadius.toFixed(1);
-        // Color code based on radius size (larger = more pressure typically)
-        if (avgRadius > 30) {
-          valueEl.setAttribute('style', 'color: #f00;'); // Red for large contact
-        } else if (avgRadius > 15) {
-          valueEl.setAttribute('style', 'color: #ff0;'); // Yellow for medium
-        } else {
-          valueEl.setAttribute('style', 'color: #0f0;'); // Green for small/light
-        }
-      }
-    }
-    
     // Normalize radius to 0-1 range
     // Touch radius typically ranges from ~10 (light) to ~50+ (heavy press)
     const normalizedPressure = Math.min(1, avgRadius / 50);
@@ -500,16 +457,6 @@ class RobarfApp {
       
       // Update flowFieldSettings with pressure-adjusted gutter
       this.flowFieldSettings.gutter = this.drawingManager.getPressureGutter();
-    }
-  }
-
-  private resetPressureDisplay() {
-    if (this.pressureDisplay) {
-      const valueEl = this.pressureDisplay.querySelector('.value');
-      if (valueEl) {
-        valueEl.textContent = '0.00';
-        valueEl.setAttribute('style', 'color: #0f0;');
-      }
     }
   }
 
