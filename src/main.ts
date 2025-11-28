@@ -299,7 +299,7 @@ class RobarfApp {
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
         // Update colors on first frame (1) or every 25 frames during live generation
-        const shouldUpdateColors = this.liveGenerationFrameCount === 1 || this.liveGenerationFrameCount % 25 === 0;
+        const shouldUpdateColors = this.liveGenerationFrameCount === 1 || this.liveGenerationFrameCount % 12 === 0;
         this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {

@@ -326,7 +326,7 @@ class DrawingControls extends HTMLElement {
         </div>
         <div class="form-field">
           <label for="gutter">Gutter (px)</label>
-          <input type="range" id="gutter" class="range-input" min="1" max="50" step="1" value="6">
+          <input type="range" id="gutter" class="range-input" min="1" max="30" step="1" value="6">
           <div class="range-value" id="gutter-value">6px</div>
         </div>
         <div id="pressure-control-container" class="form-field" style="display: none;">
@@ -472,10 +472,10 @@ class DrawingControls extends HTMLElement {
 
   private applyPreset(preset: string) {
     const presets = {
-      small: { strokeWidth: 4, numPaths: 3, gutter: 3 },
-      medium: { strokeWidth: 8, numPaths: 6, gutter: 6 },
-      large: { strokeWidth: 16, numPaths: 12, gutter: 12 },
-      huge: { strokeWidth: 5, numPaths: 50, gutter: 24 }
+      small: { strokeWidth: 3, numPaths: 8, gutter: 0 },
+      medium: { strokeWidth: 4, numPaths: 14, gutter: 0 },
+      large: { strokeWidth: 5, numPaths: 20, gutter: 0 },
+      huge: { strokeWidth: 6, numPaths: 25, gutter: 0 }
     };
 
     const config = presets[preset as keyof typeof presets] || presets.medium;
@@ -570,10 +570,10 @@ class DrawingControls extends HTMLElement {
     };
 
     const presets = {
-      small: { strokeWidth: 4, numPaths: 3, gutter: 3 },
-      medium: { strokeWidth: 8, numPaths: 6, gutter: 6 },
-      large: { strokeWidth: 16, numPaths: 12, gutter: 12 },
-      huge: { strokeWidth: 32, numPaths: 24, gutter: 24 }
+      small: { strokeWidth: 3, numPaths: 8, gutter: 0 },
+      medium: { strokeWidth: 4, numPaths: 14, gutter: 0 },
+      large: { strokeWidth: 5, numPaths: 20, gutter: 0 },
+      huge: { strokeWidth: 6, numPaths: 25, gutter: 0 }
     };
 
     // Check if current values match any preset

@@ -1,6 +1,6 @@
 /* Smooth transition for flow field paths */
 .flow-path-transition {
-  transition: stroke 0.15s, stroke-width 0.15s;
+  transition: stroke 0.25s, stroke-width 0.25s;
 }
 
 /* Force pressure display */
@@ -122,7 +122,7 @@ aside {
   width: 48px;
   height: 48px;
   margin-left: auto;
-  margin-right: 20px;
+  margin-right: 10px;
   margin-top: 20px;
   border-radius: 50%;
   background: #000;
@@ -183,7 +183,7 @@ button:hover {
 }
 
 .canvas { 
-  transition: stroke 0.2s ease, stroke-width 0.2s ease; 
+  transition: stroke 0.25s ease, stroke-width 0.25s ease; 
 }
 
 .human-stroke { 
@@ -194,5 +194,5 @@ button:hover {
 .generated-stroke { 
   stroke-linecap: round; 
   stroke-linejoin: round; 
-  transition: stroke 0.4s linear, stroke-width .4s linear;
+  transition: stroke 0.25s linear, stroke-width 0.25s linear;
 }

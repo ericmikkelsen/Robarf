@@ -181,24 +181,24 @@ function generateParallelPaths(
 
   // Spacing accounts for stroke thickness; increase base slightly to start paths farther apart
   const baseSpacing = Math.max(1, (gutter + strokeWidth) * 1.0);
-  const maxRadius = 0.3 * Math.min(canvasWidth, canvasHeight); // keep within view ~30% (reduced from 45%)
   
-  // Distribute paths across total width but cap to keep visible
-  const unclampedTotal = baseSpacing * numPaths;
-  const totalWidth = Math.min(unclampedTotal, maxRadius);
+  // Distribute paths across total width (no cap - let presets control width)
+  const totalWidth = baseSpacing * numPaths;
   const spacingPerPath = totalWidth / Math.max(1, numPaths);
   
   for (let p = 0; p < numPaths; p++) {
     // Use path-index-based randomness (deterministic per path)
     const side = rng.forPoint(p, 0, 0) < 0.5 ? -1 : 1;
     // Vary offset level non-paired: spread paths more irregularly
-    const irregularLevel = 1 + Math.floor(rng.forPoint(p, 0, 1) * (p + 1));
-    const distVariation = 0.6 + rng.forPoint(p, 0, 2) * 0.8; // 0.6..1.4
-    const dist = Math.min(spacingPerPath * irregularLevel * distVariation, maxRadius);
+    const irregularLevel = 1 + Math.floor(rng.forPoint(p, 0, 1) * (p + 3));
+    const distVariation = 0.2 + rng.forPoint(p, 0, 2) * 1.8; // 0.2..2.0
+    // Add path-specific random offset for more variation between strokes
+    const pathRandomOffset = (rng.forPoint(p, 0, 3) - 0.5) * spacingPerPath * 2;
+    const dist = spacingPerPath * irregularLevel * distVariation + pathRandomOffset;
 
-    // Path-local jitter config
-    const jitterAmp = Math.min(4, gutter * 0.5 + strokeWidth * 0.3); // bounded jitter amplitude
-    const tangentAmp = jitterAmp * 0.5; // smaller tangential jitter
+    // Path-local jitter config - increased for more variation
+    const jitterAmp = Math.min(8, gutter * 0.8 + strokeWidth * 0.5); // increased jitter amplitude
+    const tangentAmp = jitterAmp * 0.6; // tangential jitter
 
     // Build raw offset points first
     const rawPoints: number[] = [];
