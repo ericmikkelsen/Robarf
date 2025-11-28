@@ -70,11 +70,8 @@ class DrawingControls extends HTMLElement {
     const hasForceTouch = 'WEBKIT_FORCE_AT_MOUSE_DOWN' in MouseEvent;
     
     if (!hasForceTouch) {
-      console.log('[controls] Force Touch not supported, hiding pressure control');
       return;
     }
-    
-    console.log('[controls] Force Touch supported, showing pressure control');
     
     // Show the pressure control container
     const container = this.shadowRoot?.getElementById('pressure-control-container');

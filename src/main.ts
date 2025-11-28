@@ -222,7 +222,6 @@ class RobarfApp {
   private handlePressureGutterToggle(event: CustomEvent) {
     const { enabled } = event.detail;
     this.pressureGutterEnabled = enabled;
-    console.log('[pressure] Gutter control:', enabled ? 'enabled' : 'disabled');
     
     // Reset to base gutter when disabled
     if (!enabled) {
@@ -333,19 +332,15 @@ class RobarfApp {
   
   // Generate PNG and trigger download (async operation)
   private async updateExportPngLink() {
-    console.log('[png] updateExportPngLink called');
     try {
       const pngBlob = await this.drawingManager.getPngBlob();
-      console.log('[png] got blob:', pngBlob.size, 'bytes');
       // Create a temporary anchor to trigger download
       const url = URL.createObjectURL(pngBlob);
-      console.log('[png] created url:', url);
       const a = document.createElement('a');
       a.href = url;
       a.download = 'drawing.png';
       document.body.appendChild(a);
       a.click();
-      console.log('[png] clicked anchor');
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (error) {
@@ -401,7 +396,6 @@ class RobarfApp {
     const hasTouchRadius = 'Touch' in window && 'radiusX' in Touch.prototype;
     
     if (!hasForceTouch && !hasTouchRadius) {
-      console.log('[pressure] Neither Force Touch nor Touch radius supported');
       this.forceTouchSupported = false;
       this.touchRadiusSupported = false;
       return;
@@ -409,8 +403,6 @@ class RobarfApp {
     
     this.forceTouchSupported = hasForceTouch;
     this.touchRadiusSupported = hasTouchRadius;
-    
-    console.log('[pressure] Force Touch:', hasForceTouch, '| Touch radius:', hasTouchRadius);
   }
 
   private handleForceChange(e: MouseEvent) {

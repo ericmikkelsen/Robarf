@@ -3,28 +3,22 @@
 export class DrawingManager {
         public setStrokeRandomness(value: number) {
           if (typeof value !== 'number' || isNaN(value)) {
-            console.warn('Invalid strokeRandomness value:', value);
             return;
           }
           this.strokeRandomness = value;
-          console.log('Set strokeRandomness:', value);
         }
       public setColorRandomness(value: number) {
         if (typeof value !== 'number' || isNaN(value)) {
-          console.warn('Invalid colorRandomness value:', value);
           return;
         }
         this.colorRandomness = value;
-        console.log('Set colorRandomness:', value);
       }
       
       public setFlowStrokeColor(color: string) {
         if (typeof color !== 'string' || !color) {
-          console.warn('Invalid flowStrokeColor value:', color);
           return;
         }
         this.flowStrokeColor = color;
-        console.log('Set flowStrokeColor:', color);
       }
     /**
      * Returns the SVG string for export (for DrawingControls to use).
@@ -55,7 +49,6 @@ export class DrawingManager {
      * Returns a PNG Blob of the current drawing (for DrawingControls to use).
      */
     public async getPngBlob(): Promise<Blob> {
-      console.log('[png] getPngBlob called');
       
       // Sync memory SVG first to include all strokes
       this.syncToMemorySvg();
@@ -63,7 +56,6 @@ export class DrawingManager {
       const viewBox = this.svg.viewBox.baseVal;
       const width = viewBox.width || this.svg.clientWidth || 800;
       const height = viewBox.height || this.svg.clientHeight || 600;
-      console.log('[png] dimensions:', width, height);
       
       // Create a complete SVG with all strokes
       const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -94,8 +86,6 @@ export class DrawingManager {
         tempSvg.appendChild(group.cloneNode(true));
       });
       
-      console.log('[png] total groups:', memoryGroups.length + this.strokeGroups.length);
-      
       // Serialize to string
       const svgString = new XMLSerializer().serializeToString(tempSvg);
       const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
@@ -113,13 +103,11 @@ export class DrawingManager {
       
       return new Promise<Blob>((resolve, reject) => {
         img.onload = () => {
-          console.log('[png] image loaded');
           ctx.drawImage(img, 0, 0, width, height);
           URL.revokeObjectURL(svgUrl);
           
           canvas.toBlob((blob) => {
             if (blob) {
-              console.log('[png] blob created:', blob.size);
               resolve(blob);
             } else {
               reject(new Error('Failed to create blob'));
@@ -127,8 +115,7 @@ export class DrawingManager {
           }, 'image/png');
         };
         
-        img.onerror = (e) => {
-          console.error('[png] image load error:', e);
+        img.onerror = () => {
           URL.revokeObjectURL(svgUrl);
           reject(new Error('Failed to load SVG as image'));
         };
@@ -142,7 +129,6 @@ export class DrawingManager {
      * @deprecated Use getPngBlob instead
      */
     private async drawGroupsToCanvas(ctx: CanvasRenderingContext2D, groups: SVGGElement[], width: number, height: number): Promise<void> {
-      console.log('[png] drawGroupsToCanvas called, groups:', groups.length);
       for (const group of groups) {
         const svgData = new XMLSerializer().serializeToString(group);
         const img = new window.Image();
@@ -154,15 +140,13 @@ export class DrawingManager {
             URL.revokeObjectURL(svgUrl);
             resolve();
           };
-          img.onerror = (e) => {
-            console.error('[png] img load error:', e);
+          img.onerror = () => {
             URL.revokeObjectURL(svgUrl);
             resolve(); // Continue even on error
           };
           img.src = svgUrl;
         });
       }
-      console.log('[png] drawGroupsToCanvas done');
     }
   private svg: SVGSVGElement;
   private canvas: HTMLCanvasElement;
@@ -201,6 +185,9 @@ export class DrawingManager {
   private hintText: SVGTextElement | null = null;
   // Background color for exports
   private backgroundColor = '#2C1376';
+  // For velocity-based pressure simulation
+  private lastTouchPoint: { x: number; y: number; time: number } | null = null;
+  private lastVelocityPressure = 0.5;
 
 
   constructor(svgElement: SVGSVGElement) {
@@ -326,6 +313,9 @@ export class DrawingManager {
     this.svg.addEventListener('touchstart', this.handleTouchStart.bind(this), { passive: false });
     this.svg.addEventListener('touchmove', this.handleTouchMove.bind(this), { passive: false });
     this.svg.addEventListener('touchend', this.handleEnd.bind(this));
+    
+    // iOS force change event - updates pressure during touch
+    this.svg.addEventListener('touchforcechange' as any, this.handleTouchMove.bind(this), { passive: false });
 
     // Window resize: keep SVG and canvas in sync
     window.addEventListener('resize', this.handleResize.bind(this));
@@ -340,16 +330,6 @@ export class DrawingManager {
     this.svg.setAttribute('width', String(width));
     this.svg.setAttribute('height', String(height));
     this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-
-    // Debug: log SVG state after resize
-    try {
-      const vb = this.svg.viewBox.baseVal;
-      console.log('[resize] svg dims:', { width, height, viewBox: `0 0 ${vb.width} ${vb.height}` });
-      const serialized = new XMLSerializer().serializeToString(this.svg);
-      console.log('[resize] svg xml:', serialized);
-    } catch (e) {
-      console.warn('[resize] failed to serialize svg', e);
-    }
 
     // Preserve current canvas content before resizing (resizing clears bitmap)
     const prevW = this.canvas.width;
@@ -407,28 +387,27 @@ export class DrawingManager {
 
     let clientX: number, clientY: number;
     let pressure = 0.5; // Default pressure (normalized 0-1)
+    let usedRealPressure = false;
 
     // Check for touches property instead of instanceof for better Safari compatibility
     if ('touches' in event && event.touches.length > 0) {
       const touch = event.touches[0];
       clientX = touch.clientX;
       clientY = touch.clientY;
-      // Get touch radius as pressure proxy (larger radius = more pressure)
-      const radiusX = touch.radiusX || 0;
-      const radiusY = touch.radiusY || 0;
-      const avgRadius = (radiusX + radiusY) / 2;
-      if (avgRadius > 0) {
-        pressure = Math.min(1, avgRadius / 50);
+      
+      // Try touch.force first (iOS 3D Touch / Force Touch, 0-1 range)
+      if (touch.force > 0) {
+        pressure = touch.force;
+        usedRealPressure = true;
       }
     } else if ('changedTouches' in event && event.changedTouches.length > 0) {
       const touch = event.changedTouches[0];
       clientX = touch.clientX;
       clientY = touch.clientY;
-      const radiusX = touch.radiusX || 0;
-      const radiusY = touch.radiusY || 0;
-      const avgRadius = (radiusX + radiusY) / 2;
-      if (avgRadius > 0) {
-        pressure = Math.min(1, avgRadius / 50);
+      
+      if (touch.force > 0) {
+        pressure = touch.force;
+        usedRealPressure = true;
       }
     } else {
       const mouseEvent = event as MouseEvent;
@@ -438,33 +417,54 @@ export class DrawingManager {
       const force = (mouseEvent as any).webkitForce;
       if (force !== undefined && force > 0) {
         pressure = Math.min(1, force / 3);
+        usedRealPressure = true;
       }
     }
 
     const x = ((clientX - rect.left) / rect.width) * viewBox.width;
     const y = ((clientY - rect.top) / rect.height) * viewBox.height;
 
-    // Debug: log pressure occasionally
-    if (Math.random() < 0.05) {
-      console.log('[pressure] captured:', pressure.toFixed(3));
+    // Velocity-based pressure simulation when no real pressure data available
+    // Faster movement = lighter touch (lower pressure), slower = heavier (higher pressure)
+    if (!usedRealPressure && this.lastTouchPoint) {
+      const now = performance.now();
+      const dt = now - this.lastTouchPoint.time;
+      if (dt > 0) {
+        const dx = x - this.lastTouchPoint.x;
+        const dy = y - this.lastTouchPoint.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        const velocity = distance / dt; // pixels per ms
+        
+        // Map velocity to pressure: slow (< 0.5 px/ms) = high pressure, fast (> 3 px/ms) = low pressure
+        const velocityPressure = Math.max(0.1, Math.min(1, 1 - (velocity - 0.3) / 3));
+        
+        // Smooth the pressure to avoid jitter
+        this.lastVelocityPressure = this.lastVelocityPressure * 0.7 + velocityPressure * 0.3;
+        pressure = this.lastVelocityPressure;
+      }
     }
+    this.lastTouchPoint = { x, y, time: performance.now() };
 
     return { x, y, pressure };
   }
 
   private handleStart(event: MouseEvent) {
-    // erase mode removed
     this.hideHintText();
     this.isDrawing = true;
+    // Reset velocity tracking for new stroke
+    this.lastTouchPoint = null;
+    this.lastVelocityPressure = 0.5;
     const point = this.getEventPoint(event);
     this.startNewStroke(point);
   }
 
   private handleTouchStart(event: TouchEvent) {
     event.preventDefault();
-    // erase mode removed
     this.hideHintText();
     this.isDrawing = true;
+    // Reset velocity tracking for new stroke
+    this.lastTouchPoint = null;
+    this.lastVelocityPressure = 0.5;
     const point = this.getEventPoint(event);
     this.startNewStroke(point);
   }
@@ -491,7 +491,7 @@ export class DrawingManager {
     // Throttle touch move for better performance
     const now = Date.now();
     if (now - this.lastDrawTime < this.drawingThrottle) return;
-
+    
     this.lastDrawTime = now;
     const point = this.getEventPoint(event);
     this.addPointToCurrentStroke(point);
@@ -725,7 +725,6 @@ export class DrawingManager {
   public setBaseGutter(gutter: number) {
     this.baseGutter = Math.max(1, gutter);
     this.pressureGutter = this.baseGutter;
-    console.log('[pressure] base gutter set:', this.baseGutter);
   }
 
   /**
@@ -857,12 +856,10 @@ export class DrawingManager {
           // Scaled so 50% slider = what was 13%
           const colorRandomnessImpact = this.colorRandomness * 0.85;
           color = this.randomizeColor(baseColor, colorRandomnessImpact);
-          console.log(`[flow] path ${index} color (gradient):`, color);
         } else {
           // Scaled so 50% slider = what was 13%
           const colorRandomnessImpact = this.colorRandomness * 1.25;
           color = this.randomizeColor(this.flowStrokeColor, colorRandomnessImpact);
-          console.log(`[flow] path ${index} color (random):`, color);
         }
         // Stroke width randomness for each path, balanced distribution
         const baseWidth = this.strokeWidth;
@@ -872,7 +869,6 @@ export class DrawingManager {
         randWidth = randomness > 0
           ? Math.max(1, Math.round(baseWidth * 0.67 * (0.25 + Math.random() * randomness * 0.04)))
           : Math.round(baseWidth * 0.67);
-        console.log(`[flow] path ${index} width:`, randWidth);
         
         // Apply color and width
         pathElement.setAttribute('stroke', color);

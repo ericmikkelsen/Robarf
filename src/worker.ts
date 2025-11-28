@@ -368,9 +368,6 @@ self.addEventListener('message', async (event) => {
         
         // Use JS path when pressure data is provided (WASM doesn't support per-point pressure yet)
         const hasPressureData = pressureData && pressureData.length > 0;
-        if (hasPressureData) {
-          console.log('[worker] Using JS path for pressure-based width variation');
-        }
         
         if (!hasPressureData && wasmModule && wasmModule.exports && typeof wasmModule.exports.generateParallelPaths === 'function') {
           const canvasWidth = gw * cs;
