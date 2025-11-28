@@ -435,11 +435,12 @@ export class DrawingManager {
         const distance = Math.sqrt(dx * dx + dy * dy);
         const velocity = distance / dt; // pixels per ms
         
-        // Map velocity to pressure: slow (< 0.5 px/ms) = high pressure, fast (> 3 px/ms) = low pressure
-        const velocityPressure = Math.max(0.1, Math.min(1, 1 - (velocity - 0.3) / 3));
+        // Map velocity to pressure with gentler curve for smoother transitions
+        // slow (< 0.3 px/ms) = high pressure, fast (> 2 px/ms) = low pressure
+        const velocityPressure = Math.max(0.15, Math.min(0.95, 1 - (velocity - 0.2) / 2.5));
         
-        // Smooth the pressure to avoid jitter
-        this.lastVelocityPressure = this.lastVelocityPressure * 0.7 + velocityPressure * 0.3;
+        // Heavy smoothing (90/10) for very gradual pressure changes
+        this.lastVelocityPressure = this.lastVelocityPressure * 0.9 + velocityPressure * 0.1;
         pressure = this.lastVelocityPressure;
       }
     }

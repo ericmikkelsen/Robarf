@@ -18,15 +18,16 @@
       </div>
     </noscript>
     <div id="app">
-      <main>
+      <main id="canvas-area">
         <canvas id="raster-canvas"></canvas>
         <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
-        <a href="#controls" class="controls-link">Controls</a>
+        <a href="#controls" class="controls-link">Controls ⚙️</a>
       </main>
       <aside>
         <div class="panel" id="controls">
           <drawing-controls></drawing-controls>
         </div>
+        <a href="#canvas-area" class="back-to-canvas-link">Canvas 🎨</a>
       </aside>
     </div>
     <script type="module" src="/src/main.ts"></script>

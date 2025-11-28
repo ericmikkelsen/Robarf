@@ -47,9 +47,13 @@ body {
   grid-template-rows: auto auto; 
 }
 
-main { 
-  position: relative; 
-  height: 100vh; 
+main {
+  position: relative;
+  height: 100vh;
+}
+
+#canvas-area {
+  scroll-margin-top: 0;
 }
 
 #raster-canvas {
@@ -83,7 +87,7 @@ aside {
 }
 
 .controls-link {
-  position: fixed;
+  position: absolute;
   bottom: 20px;
   right: 20px;
   width: 48px;
@@ -99,13 +103,41 @@ aside {
   font-size: 10px;
   font-weight: 600;
   text-align: center;
-  z-index: 1000;
+  z-index: 100;
   cursor: pointer;
   line-height: 1.1;
   padding: 2px;
 }
 
 .controls-link:hover {
+  background: #222;
+}
+
+.back-to-canvas-link {
+  position: sticky;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-left: auto;
+  margin-right: 20px;
+  margin-top: 20px;
+  border-radius: 50%;
+  background: #000;
+  border: 2px solid #fff;
+  color: #fff;
+  text-decoration: none;
+  font-size: 10px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.1;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.back-to-canvas-link:hover {
   background: #222;
 }
 
