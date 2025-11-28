@@ -576,19 +576,27 @@ export class DrawingManager {
     // Prepare gradient colors if enabled
     let gradientColors: string[] | null = null;
     if (this.gradientMode) {
-      const anchorsCount = 3;
+      const anchorsCount = 5;
       const anchorColors: string[] = [];
+      // Anchor randomness scaled so 50% = what was 13%
+      const anchorRandomness = Math.min(255, this.colorRandomness * 1.7);
       for (let i = 0; i < anchorsCount; i++) {
-        anchorColors.push(this.randomizeColor(this.flowStrokeColor, this.colorRandomness));
+        anchorColors.push(this.randomizeColor(this.flowStrokeColor, anchorRandomness));
       }
-      // Create a wave of colors across all paths (no mirroring)
-      gradientColors = this.interpolateColors(anchorColors, paths.length);
+      // Create a sweep from one side to the other across all paths + human stroke
+      // Total colors = paths.length + 1 (to include human stroke in the gradient)
+      gradientColors = this.interpolateColors(anchorColors, paths.length + 1);
+      // Shuffle the gradient colors to break visual symmetry
+      for (let i = gradientColors.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [gradientColors[i], gradientColors[j]] = [gradientColors[j], gradientColors[i]];
+      }
       if (shouldUpdateColors) {
         const human = group.querySelector('.human-stroke') as SVGPathElement | null;
         if (human) {
-          // Use middle color for human stroke
-          const midIndex = Math.floor(gradientColors.length / 2);
-          human.setAttribute('stroke', gradientColors[midIndex]);
+          // Human stroke gets a random color from the palette
+          const humanIndex = Math.floor(Math.random() * gradientColors.length);
+          human.setAttribute('stroke', gradientColors[humanIndex]);
         }
       }
     }
@@ -638,17 +646,15 @@ export class DrawingManager {
       let randWidth;
       if (shouldUpdateColors) {
         if (gradientColors) {
-          // Interpolate from previous color with even more pronounced randomness
-          const prevColor = gradientColors[index > 0 ? index - 1 : 0];
-          const nextColor = gradientColors[index];
-          // Use a much wider range for randomness, scaled by control
-          const colorRandomnessImpact = this.colorRandomness * 5.0;
-          const randomFactor = Math.max(0, Math.min(1, (colorRandomnessImpact * (Math.random() - 0.5) * 1.8) + 0.5));
-          color = this.interpolateTwoColors(prevColor, nextColor, randomFactor);
-          console.log(`[flow] path ${index} color (gradient):`, color, 'factor:', randomFactor);
+          // Pick from shuffled gradient colors with additional per-path randomization
+          const baseColor = gradientColors[index % gradientColors.length];
+          // Scaled so 50% slider = what was 13%
+          const colorRandomnessImpact = this.colorRandomness * 0.85;
+          color = this.randomizeColor(baseColor, colorRandomnessImpact);
+          console.log(`[flow] path ${index} color (gradient):`, color);
         } else {
-          // Randomize from base color with much wider range
-          const colorRandomnessImpact = this.colorRandomness * 6.0;
+          // Scaled so 50% slider = what was 13%
+          const colorRandomnessImpact = this.colorRandomness * 1.25;
           color = this.randomizeColor(this.flowStrokeColor, colorRandomnessImpact);
           console.log(`[flow] path ${index} color (random):`, color);
         }
@@ -669,15 +675,14 @@ export class DrawingManager {
           // Map colorRandomness (0-100) to a bounded factor
           const cr = Math.max(0, Math.min(100, this.colorRandomness));
           if (gradientColors && this.gradientMode) {
-            // Seed with gradient using a wider span based on control, centered at 0.5
-            const prevColor = gradientColors[Math.max(0, index - 1)];
-            const nextColor = gradientColors[index];
-            const span = 0.3 + (cr / 100) * 0.7; // 0.3..1.0 span (cap later)
-            const seedFactor = Math.max(0, Math.min(1, 0.5 + (Math.random() - 0.5) * 2 * span));
-            color = this.interpolateTwoColors(prevColor, nextColor, seedFactor);
+            // Pick from shuffled gradient colors with per-path randomization
+            const baseColor = gradientColors[index % gradientColors.length];
+            // Scaled so 50% = what was 13%
+            const seedImpact = 4 + (cr / 100) * 17; // 4..21 channel shift
+            color = this.randomizeColor(baseColor, seedImpact);
           } else {
-            // Randomize RGB with magnitude derived from control, even wider range
-            const seedImpact = 30 + (cr / 100) * 140; // 30..170 channel shift
+            // Scaled so 50% = what was 13%
+            const seedImpact = 6 + (cr / 100) * 30; // 6..36 channel shift
             color = this.randomizeColor(this.flowStrokeColor, seedImpact);
           }
         } else {
