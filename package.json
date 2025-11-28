@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "npm run dev",
-    "dev": "vite",
+    "dev": "vite --host",
     "build": "npm run asbuild && vite build",
     "preview": "vite preview",
     "asbuild": "asc assembly/index.ts --target release --outFile public/optimized.wasm --bindings esm"
