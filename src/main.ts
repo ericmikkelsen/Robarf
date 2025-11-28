@@ -46,8 +46,13 @@ class RobarfApp {
   private liveGenerationFrameCount = 0;
   private flowFieldSettings = {
     numPaths: 10,
-    gutter: 10
+    gutter: 10,
+    baseGutter: 10  // Original gutter before pressure adjustment
   };
+  private pressureDisplay: HTMLElement | null = null;
+  private forceTouchSupported = false;
+  private touchRadiusSupported = false;
+  private pressureGutterEnabled = false;
 
   constructor() {
     const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
@@ -61,6 +66,7 @@ class RobarfApp {
     this.workerManager = new WorkerManager();
     this.controls = controls;
 
+    this.setupPressureDisplay();
     this.setupEventListeners();
     
     // Defer canvas sizing to ensure layout is stable, especially on mobile
@@ -109,9 +115,27 @@ class RobarfApp {
     this.controls.addEventListener('clear-canvas', () => this.handleClearCanvas());
     this.controls.addEventListener('export-svg', () => this.handleExportSvg());
     this.controls.addEventListener('save-png', () => this.handleSavePng());
+    this.controls.addEventListener('pressure-gutter-toggle', (e: Event) => this.handlePressureGutterToggle(e as CustomEvent));
 
     // Window resize
     window.addEventListener('resize', this.handleResize.bind(this));
+
+    // Force Touch events (Mac trackpad) - only if supported
+    if (this.forceTouchSupported) {
+      canvas.addEventListener('webkitmouseforcechanged', (e: Event) => this.handleForceChange(e as MouseEvent));
+      canvas.addEventListener('mousedown', (e: MouseEvent) => this.handleForceChange(e));
+      canvas.addEventListener('mousemove', (e: MouseEvent) => this.handleForceChange(e));
+      canvas.addEventListener('mouseup', () => this.resetPressureDisplay());
+      canvas.addEventListener('mouseleave', () => this.resetPressureDisplay());
+    }
+
+    // Touch radius events (touch devices) - only if supported
+    if (this.touchRadiusSupported) {
+      canvas.addEventListener('touchstart', (e: TouchEvent) => this.handleTouchRadius(e), { passive: true });
+      canvas.addEventListener('touchmove', (e: TouchEvent) => this.handleTouchRadius(e), { passive: true });
+      canvas.addEventListener('touchend', () => this.resetPressureDisplay());
+      canvas.addEventListener('touchcancel', () => this.resetPressureDisplay());
+    }
   }
 
   private handleStrokeCompleted(event: CustomEvent) {
@@ -202,11 +226,24 @@ class RobarfApp {
     this.drawingManager.setShowGrid(!!show);
   }
 
+  private handlePressureGutterToggle(event: CustomEvent) {
+    const { enabled } = event.detail;
+    this.pressureGutterEnabled = enabled;
+    console.log('[pressure] Gutter control:', enabled ? 'enabled' : 'disabled');
+    
+    // Reset to base gutter when disabled
+    if (!enabled) {
+      this.flowFieldSettings.gutter = this.flowFieldSettings.baseGutter;
+    }
+  }
+
   private async handleGenerateFlowField(event: CustomEvent) {
     const { numPaths, gutter } = event.detail;
     
     // Save settings for auto-generation (don't regenerate current stroke)
-    this.flowFieldSettings = { numPaths, gutter };
+    this.flowFieldSettings = { numPaths, gutter, baseGutter: gutter };
+    // Update DrawingManager's base gutter for pressure calculations
+    this.drawingManager.setBaseGutter(gutter);
   }
 
   private async generateFlowFieldForStroke() {
@@ -228,10 +265,12 @@ class RobarfApp {
       const cellSizeY = rect.height / gridSize;
       const cellSize = Math.min(cellSizeX, cellSizeY);
       
-      // Convert points to array
+      // Convert points to arrays (x,y coords and pressure values)
       const pathPoints: number[] = [];
+      const pressureValues: number[] = [];
       this.lastStrokeData.points.forEach(point => {
         pathPoints.push(point.x, point.y);
+        pressureValues.push(point.pressure ?? 0.5); // Default 0.5 if no pressure
       });
 
       // Generate flow field - use actual canvas dimensions
@@ -257,7 +296,8 @@ class RobarfApp {
         pathPoints,
         this.flowFieldSettings.gutter,
         this.drawingManager.getStrokeWidth(),
-        this.drawingManager.strokeRandomness // Pass randomness to worker
+        this.drawingManager.strokeRandomness, // Pass randomness to worker
+        this.pressureGutterEnabled ? pressureValues : undefined // Pass pressure if enabled
       );
 
       const paths = flowPaths;
@@ -353,6 +393,124 @@ class RobarfApp {
       canvas.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
       // DrawingManager now preserves canvas through resize internally; no redraw here
     }, 100);
+  }
+
+  private setupPressureDisplay() {
+    // Feature detection: check if Force Touch is supported
+    const hasForceTouch = 'WEBKIT_FORCE_AT_MOUSE_DOWN' in MouseEvent;
+    
+    // Feature detection: check if Touch radius is supported
+    // We check if Touch exists and has radiusX property
+    const hasTouchRadius = 'Touch' in window && 'radiusX' in Touch.prototype;
+    
+    if (!hasForceTouch && !hasTouchRadius) {
+      console.log('[pressure] Neither Force Touch nor Touch radius supported');
+      this.forceTouchSupported = false;
+      this.touchRadiusSupported = false;
+      return;
+    }
+    
+    this.forceTouchSupported = hasForceTouch;
+    this.touchRadiusSupported = hasTouchRadius;
+    
+    console.log('[pressure] Force Touch:', hasForceTouch, '| Touch radius:', hasTouchRadius);
+    
+    // Determine label based on what's supported
+    const label = hasForceTouch ? 'Force Pressure' : 'Touch Radius';
+    
+    // Create pressure display element
+    const display = document.createElement('div');
+    display.id = 'pressure-display';
+    display.innerHTML = `
+      <div class="label">${label}</div>
+      <div class="value">0.00</div>
+    `;
+    document.body.appendChild(display);
+    this.pressureDisplay = display;
+  }
+
+  private handleForceChange(e: MouseEvent) {
+    // Access webkitForce property (Mac Force Touch)
+    const force = (e as any).webkitForce;
+    if (force !== undefined) {
+      // Update pressure display
+      if (this.pressureDisplay) {
+        const valueEl = this.pressureDisplay.querySelector('.value');
+        if (valueEl) {
+          valueEl.textContent = force.toFixed(3);
+          // Color code based on force level
+          const normalClick = (MouseEvent as any).WEBKIT_FORCE_AT_MOUSE_DOWN || 1;
+          const forceClick = (MouseEvent as any).WEBKIT_FORCE_AT_FORCE_MOUSE_DOWN || 2;
+          if (force >= forceClick) {
+            valueEl.setAttribute('style', 'color: #f00;'); // Red for force click
+          } else if (force >= normalClick) {
+            valueEl.setAttribute('style', 'color: #ff0;'); // Yellow for normal click
+          } else {
+            valueEl.setAttribute('style', 'color: #0f0;'); // Green for light touch
+          }
+        }
+      }
+      
+      // Normalize force to 0-1 range
+      // Force typically ranges from 0 to 3, with 1 being normal click, 2+ being force click
+      const normalizedPressure = Math.min(1, force / 3);
+      
+      // Update gutter based on pressure (only if enabled)
+      if (this.pressureGutterEnabled) {
+        this.drawingManager.updatePressureGutter(normalizedPressure);
+        
+        // Update flowFieldSettings with pressure-adjusted gutter
+        this.flowFieldSettings.gutter = this.drawingManager.getPressureGutter();
+      }
+    }
+  }
+
+  private handleTouchRadius(e: TouchEvent) {
+    const touch = e.touches[0] || e.changedTouches[0];
+    if (!touch) return;
+    
+    const radiusX = touch.radiusX || 0;
+    const radiusY = touch.radiusY || 0;
+    // Use the average radius as a simple measure
+    const avgRadius = (radiusX + radiusY) / 2;
+    
+    // Update pressure display
+    if (this.pressureDisplay) {
+      const valueEl = this.pressureDisplay.querySelector('.value');
+      if (valueEl) {
+        valueEl.textContent = avgRadius.toFixed(1);
+        // Color code based on radius size (larger = more pressure typically)
+        if (avgRadius > 30) {
+          valueEl.setAttribute('style', 'color: #f00;'); // Red for large contact
+        } else if (avgRadius > 15) {
+          valueEl.setAttribute('style', 'color: #ff0;'); // Yellow for medium
+        } else {
+          valueEl.setAttribute('style', 'color: #0f0;'); // Green for small/light
+        }
+      }
+    }
+    
+    // Normalize radius to 0-1 range
+    // Touch radius typically ranges from ~10 (light) to ~50+ (heavy press)
+    const normalizedPressure = Math.min(1, avgRadius / 50);
+    
+    // Update gutter based on pressure (only if enabled)
+    if (this.pressureGutterEnabled) {
+      this.drawingManager.updatePressureGutter(normalizedPressure);
+      
+      // Update flowFieldSettings with pressure-adjusted gutter
+      this.flowFieldSettings.gutter = this.drawingManager.getPressureGutter();
+    }
+  }
+
+  private resetPressureDisplay() {
+    if (this.pressureDisplay) {
+      const valueEl = this.pressureDisplay.querySelector('.value');
+      if (valueEl) {
+        valueEl.textContent = '0.00';
+        valueEl.setAttribute('style', 'color: #0f0;');
+      }
+    }
   }
 
   private updateStatus(message: string) {

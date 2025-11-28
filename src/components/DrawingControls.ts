@@ -9,6 +9,7 @@ class DrawingControls extends HTMLElement {
     this.render();
     this.setupEventListeners();
     this.initializeColors();
+    this.setupPressureControl();
     // Default to Huge preset and gradient enabled
     const hugeOption = this.shadowRoot?.querySelector('.preset-option[data-preset="huge"]') as HTMLElement | null;
     if (hugeOption) {
@@ -48,6 +49,34 @@ class DrawingControls extends HTMLElement {
       this.dispatchEvent(new CustomEvent('background-color-change', {
         detail: { color: backgroundColor.value }
       }));
+    }
+  }
+
+  private setupPressureControl() {
+    // Feature detection: check if Force Touch is supported
+    const hasForceTouch = 'WEBKIT_FORCE_AT_MOUSE_DOWN' in MouseEvent;
+    
+    if (!hasForceTouch) {
+      console.log('[controls] Force Touch not supported, hiding pressure control');
+      return;
+    }
+    
+    console.log('[controls] Force Touch supported, showing pressure control');
+    
+    // Show the pressure control container
+    const container = this.shadowRoot?.getElementById('pressure-control-container');
+    if (container) {
+      container.style.display = 'block';
+    }
+    
+    // Set up event listener for the checkbox
+    const checkbox = this.shadowRoot?.getElementById('pressure-gutter') as HTMLInputElement;
+    if (checkbox) {
+      checkbox.addEventListener('change', () => {
+        this.dispatchEvent(new CustomEvent('pressure-gutter-toggle', {
+          detail: { enabled: checkbox.checked }
+        }));
+      });
     }
   }
 
@@ -268,6 +297,12 @@ class DrawingControls extends HTMLElement {
           <label for="gutter">Gutter (px)</label>
           <input type="range" id="gutter" class="range-input" min="1" max="50" step="1" value="6">
           <div class="range-value" id="gutter-value">6px</div>
+        </div>
+        <div id="pressure-control-container" class="form-field" style="display: none;">
+          <label for="pressure-gutter">
+            <input type="checkbox" id="pressure-gutter" />
+            Pressure controls gutter
+          </label>
         </div>
       </div>
       

@@ -70,7 +70,7 @@ export class DrawingManager {
   private currentPath: SVGPathElement | null = null;
   private previewPath: SVGPathElement | null = null;
   private cursorIndicator: SVGCircleElement | null = null;
-  private currentPoints: { x: number; y: number }[] = [];
+  private currentPoints: { x: number; y: number; pressure: number }[] = [];
   private strokeGroups: SVGGElement[] = [];
   // In-memory SVG DOM for completed strokes
   private memorySvg: SVGSVGElement;
@@ -81,6 +81,11 @@ export class DrawingManager {
   private colorRandomness = 80;
   private strokeRandomness = 80;
   private gradientMode = false;
+  // Pressure-based gutter control
+  private baseGutter = 10;
+  private pressureGutter = 10;
+  private minGutterMultiplier = 0.2;  // At max pressure, gutter = base * 0.2
+  private maxGutterMultiplier = 2.0;  // At min pressure, gutter = base * 2.0
   // Drawing mode removed; always drawing
   private lastDrawTime = 0;
   private drawingThrottle = 8 // ~120fps for smoother drawing
@@ -141,7 +146,7 @@ export class DrawingManager {
     this.cursorLayer.appendChild(this.cursorIndicator);
   }
 
-  private updateCursorIndicator(point: { x: number; y: number }) {
+  private updateCursorIndicator(point: { x: number; y: number; pressure?: number }) {
     if (this.cursorIndicator) {
       this.cursorIndicator.setAttribute('cx', point.x.toString());
       this.cursorIndicator.setAttribute('cy', point.y.toString());
@@ -257,30 +262,55 @@ export class DrawingManager {
     img.src = url;
   }
 
-  private getEventPoint(event: MouseEvent | TouchEvent): { x: number; y: number } {
+  private getEventPoint(event: MouseEvent | TouchEvent): { x: number; y: number; pressure: number } {
     const rect = this.svg.getBoundingClientRect();
     const viewBox = this.svg.viewBox.baseVal;
 
     let clientX: number, clientY: number;
+    let pressure = 0.5; // Default pressure (normalized 0-1)
 
     // Check for touches property instead of instanceof for better Safari compatibility
     if ('touches' in event && event.touches.length > 0) {
       const touch = event.touches[0];
       clientX = touch.clientX;
       clientY = touch.clientY;
+      // Get touch radius as pressure proxy (larger radius = more pressure)
+      const radiusX = touch.radiusX || 0;
+      const radiusY = touch.radiusY || 0;
+      const avgRadius = (radiusX + radiusY) / 2;
+      if (avgRadius > 0) {
+        pressure = Math.min(1, avgRadius / 50);
+      }
     } else if ('changedTouches' in event && event.changedTouches.length > 0) {
       const touch = event.changedTouches[0];
       clientX = touch.clientX;
       clientY = touch.clientY;
+      const radiusX = touch.radiusX || 0;
+      const radiusY = touch.radiusY || 0;
+      const avgRadius = (radiusX + radiusY) / 2;
+      if (avgRadius > 0) {
+        pressure = Math.min(1, avgRadius / 50);
+      }
     } else {
-      clientX = (event as MouseEvent).clientX;
-      clientY = (event as MouseEvent).clientY;
+      const mouseEvent = event as MouseEvent;
+      clientX = mouseEvent.clientX;
+      clientY = mouseEvent.clientY;
+      // Get Force Touch pressure (webkitForce ranges 0-3, normalize to 0-1)
+      const force = (mouseEvent as any).webkitForce;
+      if (force !== undefined && force > 0) {
+        pressure = Math.min(1, force / 3);
+      }
     }
 
     const x = ((clientX - rect.left) / rect.width) * viewBox.width;
     const y = ((clientY - rect.top) / rect.height) * viewBox.height;
 
-    return { x, y };
+    // Debug: log pressure occasionally
+    if (Math.random() < 0.05) {
+      console.log('[pressure] captured:', pressure.toFixed(3));
+    }
+
+    return { x, y, pressure };
   }
 
   private handleStart(event: MouseEvent) {
@@ -351,7 +381,7 @@ export class DrawingManager {
 
   // Erase mode removed
 
-  private startNewStroke(point: { x: number; y: number }) {
+  private startNewStroke(point: { x: number; y: number; pressure: number }) {
     // Before starting a new stroke, migrate previous completed group to memory SVG and remove from DOM
     if (this.completedGroup) {
       const groupClone = this.completedGroup.cloneNode(true) as SVGGElement;
@@ -382,7 +412,7 @@ export class DrawingManager {
     group.appendChild(this.currentPath);
   }
 
-  private addPointToCurrentStroke(point: { x: number; y: number }) {
+  private addPointToCurrentStroke(point: { x: number; y: number; pressure: number }) {
     if (!this.currentPath) return;
 
     this.currentPoints.push(point);
@@ -547,6 +577,47 @@ export class DrawingManager {
 
   public setGradientMode(enabled: boolean) {
     this.gradientMode = enabled;
+  }
+
+  /**
+   * Set the base gutter value (from UI slider).
+   * This is the starting point that pressure modifies.
+   */
+  public setBaseGutter(gutter: number) {
+    this.baseGutter = Math.max(1, gutter);
+    this.pressureGutter = this.baseGutter;
+    console.log('[pressure] base gutter set:', this.baseGutter);
+  }
+
+  /**
+   * Get the current pressure-adjusted gutter value.
+   * Use this when generating flow paths.
+   */
+  public getPressureGutter(): number {
+    return this.pressureGutter;
+  }
+
+  /**
+   * Update gutter based on normalized pressure value.
+   * @param normalizedPressure - Value between 0 (no pressure) and 1 (max pressure)
+   * 
+   * At low pressure: gutter expands (paths spread out)
+   * At high pressure: gutter contracts (paths bunch together)
+   */
+  public updatePressureGutter(normalizedPressure: number) {
+    // Clamp to 0-1
+    const p = Math.max(0, Math.min(1, normalizedPressure));
+    
+    // Interpolate multiplier: high pressure = small multiplier, low pressure = large multiplier
+    const multiplier = this.maxGutterMultiplier - p * (this.maxGutterMultiplier - this.minGutterMultiplier);
+    
+    this.pressureGutter = Math.max(1, Math.round(this.baseGutter * multiplier));
+    
+    // Dispatch event so main.ts can use updated value for generation
+    this.svg.dispatchEvent(new CustomEvent('pressure-gutter-change', {
+      bubbles: true,
+      detail: { gutter: this.pressureGutter, pressure: p }
+    }));
   }
 
   public setStrokeWidth(width: number) {

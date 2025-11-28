@@ -1,9 +1,42 @@
 // Web Worker for computational tasks
 import { instantiate } from '@assemblyscript/loader';
 
+const DEBUG = true; // Enable debug logging for pressure
+
 let wasmModule: any = null;
 
-// Removed seeded RNG (unused)
+// Seeded random number generator for deterministic path generation
+// This ensures the same stroke produces the same geometry across frames
+class SeededRNG {
+  private seed: number;
+  
+  constructor(seed: number) {
+    this.seed = seed;
+  }
+  
+  // Simple mulberry32 PRNG
+  next(): number {
+    let t = this.seed += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+  
+  // Get deterministic random for a specific path and point index
+  // This produces the same value for the same (pathIndex, pointIndex) pair
+  forPoint(pathIndex: number, pointIndex: number, channel: number = 0): number {
+    // Hash combining path index, point index, and channel
+    let h = this.seed;
+    h ^= pathIndex * 0x85ebca6b;
+    h ^= pointIndex * 0xc2b2ae35;
+    h ^= channel * 0x27d4eb2d;
+    h = Math.imul(h ^ h >>> 15, h | 1);
+    h ^= h + Math.imul(h ^ h >>> 7, h | 61);
+    return ((h ^ h >>> 14) >>> 0) / 4294967296;
+  }
+}
+
+let currentRNG: SeededRNG | null = null;
 
 // Load WASM module
 async function loadWasm() {
@@ -86,6 +119,7 @@ function generateFlowFieldJS(pathPoints: number[], gridWidth: number, gridHeight
  * @param strokeWidth - Stroke width to account for in spacing
  * @param canvasWidth - Canvas width for capping offsets
  * @param canvasHeight - Canvas height for capping offsets
+ * @param pressureValues - Optional array of pressure values (0-1) per point
  * @returns Flat array with path coordinates separated by [-1, -1]
  */
 function generateParallelPaths(
@@ -94,25 +128,29 @@ function generateParallelPaths(
   gutter: number,
   strokeWidth: number,
   canvasWidth: number,
-  canvasHeight: number
+  canvasHeight: number,
+  rng: SeededRNG,
+  pressureValues?: number[]
 ): number[] {
   const result: number[] = [];
   const numPoints = pathPoints.length / 2;
   if (numPoints < 2) return result;
 
-  // Build array of direction + perpendicular for each point with aggressive smoothing
+  // Build array of direction + perpendicular for each point
+  // Use CAUSAL smoothing only (look backward, not forward) so adding new points
+  // doesn't change the direction of existing points
   const dirs: {dx: number; dy: number; px: number; py: number}[] = [];
   for (let i = 0; i < numPoints; i++) {
-    // Use wider window for smoother direction calculation
-    const windowSize = Math.min(5, Math.floor(numPoints / 10));
+    // Only look backward to maintain stability as path grows
+    const windowSize = Math.min(8, i); // Can only look back as far as we have points
     const ixPrev = Math.max(0, i - windowSize) * 2;
-    const ixNext = Math.min(numPoints - 1, i + windowSize) * 2;
+    const ixCurr = i * 2;
     const xPrev = pathPoints[ixPrev];
     const yPrev = pathPoints[ixPrev + 1];
-    const xNext = pathPoints[ixNext];
-    const yNext = pathPoints[ixNext + 1];
-    let dx = xNext - xPrev;
-    let dy = yNext - yPrev;
+    const xCurr = pathPoints[ixCurr];
+    const yCurr = pathPoints[ixCurr + 1];
+    let dx = xCurr - xPrev;
+    let dy = yCurr - yPrev;
     const len = Math.sqrt(dx*dx + dy*dy) || 1;
     dx /= len; dy /= len;
     // Perpendicular
@@ -121,13 +159,14 @@ function generateParallelPaths(
     dirs.push({dx, dy, px, py});
   }
 
-  // Apply smoothing filter to directions for even smoother perpendiculars
+  // Apply causal smoothing filter (only look backward)
   const smoothedDirs: {dx: number; dy: number; px: number; py: number}[] = [];
   for (let i = 0; i < numPoints; i++) {
     let sumDx = 0, sumDy = 0;
     let count = 0;
-    const smoothWindow = 3;
-    for (let j = Math.max(0, i - smoothWindow); j <= Math.min(numPoints - 1, i + smoothWindow); j++) {
+    const smoothWindow = 6;
+    // Only look backward for causal smoothing
+    for (let j = Math.max(0, i - smoothWindow); j <= i; j++) {
       sumDx += dirs[j].dx;
       sumDy += dirs[j].dy;
       count++;
@@ -150,30 +189,64 @@ function generateParallelPaths(
   const spacingPerPath = totalWidth / Math.max(1, numPaths);
   
   for (let p = 0; p < numPaths; p++) {
-    // Randomize side per path to avoid regular alternation
-    const side = Math.random() < 0.5 ? -1 : 1;
+    // Use path-index-based randomness (deterministic per path)
+    const side = rng.forPoint(p, 0, 0) < 0.5 ? -1 : 1;
     // Vary offset level non-paired: spread paths more irregularly
-    const irregularLevel = 1 + Math.floor(Math.random() * (p + 1));
-    const distVariation = 0.6 + Math.random() * 0.8; // 0.6..1.4
+    const irregularLevel = 1 + Math.floor(rng.forPoint(p, 0, 1) * (p + 1));
+    const distVariation = 0.6 + rng.forPoint(p, 0, 2) * 0.8; // 0.6..1.4
     const dist = Math.min(spacingPerPath * irregularLevel * distVariation, maxRadius);
 
     // Path-local jitter config
     const jitterAmp = Math.min(4, gutter * 0.5 + strokeWidth * 0.3); // bounded jitter amplitude
     const tangentAmp = jitterAmp * 0.5; // smaller tangential jitter
 
+    // Build raw offset points first
+    const rawPoints: number[] = [];
+    
     // Create one complete offset line following the entire path with jitter
     for (let i = 0; i < numPoints; i++) {
       const ix = i * 2;
       const x = pathPoints[ix];
       const y = pathPoints[ix + 1];
       const {dx, dy, px, py} = smoothedDirs[i];
-      // Per-point jitter
-      const jx = (Math.random() - 0.5) * 2 * jitterAmp;      // perpendicular jitter scalar
-      const tx = (Math.random() - 0.5) * 2 * tangentAmp;     // tangential jitter scalar
-      const ox = x + px * (dist * side + jx) + dx * tx;
-      const oy = y + py * (dist * side + jx) + dy * tx;
-      result.push(ox, oy);
+      
+      // Get pressure for this point (default 0.5 = normal)
+      const pressure = pressureValues ? (pressureValues[i] ?? 0.5) : 0.5;
+      // Pressure modifies offset: high pressure = larger offset (paths spread wider)
+      // low pressure = smaller offset (paths bunch together)
+      // Map pressure 0-1 to multiplier 0.1-2.0 (low pressure = very tight, high = wide)
+      const pressureMultiplier = 0.1 + pressure * 1.9;
+      const pressureDist = dist * pressureMultiplier;
+      
+      // Per-point jitter using position-based randomness (deterministic per point)
+      const jx = (rng.forPoint(p, i, 0) - 0.5) * 2 * jitterAmp;      // perpendicular jitter scalar
+      const tx = (rng.forPoint(p, i, 1) - 0.5) * 2 * tangentAmp;     // tangential jitter scalar
+      const ox = x + px * (pressureDist * side + jx) + dx * tx;
+      const oy = y + py * (pressureDist * side + jx) + dy * tx;
+      rawPoints.push(ox, oy);
     }
+    
+    // Apply causal smoothing pass (only look backward so new points don't affect old ones)
+    const smoothWindow = 5;
+    const smoothedPoints: number[] = [];
+    const rawNumPoints = rawPoints.length / 2;
+    
+    for (let i = 0; i < rawNumPoints; i++) {
+      let sumX = 0, sumY = 0, count = 0;
+      // Only look backward for causal smoothing
+      for (let j = Math.max(0, i - smoothWindow); j <= i; j++) {
+        sumX += rawPoints[j * 2];
+        sumY += rawPoints[j * 2 + 1];
+        count++;
+      }
+      smoothedPoints.push(sumX / count, sumY / count);
+    }
+    
+    // Add smoothed points to result
+    for (let i = 0; i < smoothedPoints.length; i++) {
+      result.push(smoothedPoints[i]);
+    }
+    
     // separator
     result.push(-1, -1);
   }
@@ -189,7 +262,8 @@ function generateFlowPathsJS(
   cellSize: number, 
   numPaths: number,
   gutter: number,
-  strokeWidth: number
+  strokeWidth: number,
+  pressureValues?: number[]
 ): number[] {
   // touch flowField to avoid unused parameter errors when WASM path doesn't need it
   if (flowField) {
@@ -203,8 +277,17 @@ function generateFlowPathsJS(
     gutter,
     strokeWidth,
     canvasWidth,
-    canvasHeight
+    canvasHeight,
+    hasPressure: !!pressureValues,
+    pressureSample: pressureValues ? pressureValues.slice(0, 5) : null
   });
+  
+  // Create seeded RNG based on first point of path for deterministic geometry
+  // This ensures the same stroke produces the same jitter across frames
+  const seed = pathPoints.length >= 2 
+    ? Math.floor(pathPoints[0] * 1000 + pathPoints[1] * 7919)
+    : 12345;
+  const rng = new SeededRNG(seed);
   
   // Use the abstracted parallel path generator
   const result = generateParallelPaths(
@@ -213,7 +296,9 @@ function generateFlowPathsJS(
     gutter,
     strokeWidth,
     canvasWidth,
-    canvasHeight
+    canvasHeight,
+    rng,
+    pressureValues
   );
 
   return result;
@@ -275,10 +360,16 @@ self.addEventListener('message', async (event) => {
         break;
         
       case 'generateFlowPaths':
-        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathPoints: originalPath, gutter, strokeWidth } = data;
+        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathPoints: originalPath, gutter, strokeWidth, pressureValues: pressureData } = data;
         let paths: number[][];
         
-        if (wasmModule && wasmModule.exports && typeof wasmModule.exports.generateParallelPaths === 'function') {
+        // Use JS path when pressure data is provided (WASM doesn't support per-point pressure yet)
+        const hasPressureData = pressureData && pressureData.length > 0;
+        if (hasPressureData) {
+          console.log('[worker] Using JS path for pressure-based width variation');
+        }
+        
+        if (!hasPressureData && wasmModule && wasmModule.exports && typeof wasmModule.exports.generateParallelPaths === 'function') {
           const canvasWidth = gw * cs;
           const canvasHeight = gh * cs;
           
@@ -316,7 +407,7 @@ self.addEventListener('message', async (event) => {
               flatPaths = new Float32Array(arr);
             } else {
               console.warn('No __getFloat32Array or __getArray available; falling back to JS');
-              flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1));
+              flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, pressureData));
             }
             if (wasmModule.exports.__pin && wasmModule.exports.__unpin) {
               // Unpin both input and output pointers after reading
@@ -325,7 +416,7 @@ self.addEventListener('message', async (event) => {
             }
           } else {
             console.warn('AssemblyScript loader helpers not available; falling back to JS');
-            flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1));
+            flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, pressureData));
           }
 
           // Convert flat array (with -1,-1 separators) to array of paths
@@ -345,7 +436,7 @@ self.addEventListener('message', async (event) => {
           const t1 = performance.now();
           if (!paths || paths.length === 0) {
             console.warn('[worker] WASM returned no paths; using JS fallback');
-            const flatFallback = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1);
+            const flatFallback = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, pressureData);
             paths = [];
             currentPath = [];
             for (let i = 0; i < flatFallback.length; i += 2) {
@@ -363,7 +454,7 @@ self.addEventListener('message', async (event) => {
         } else {
           // Use JavaScript fallback
           const t0 = performance.now();
-          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1);
+          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, pressureData);
           const t1 = performance.now();
           
           // Convert flat array (with -1,-1 separators) to array of paths

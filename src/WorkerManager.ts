@@ -73,7 +73,8 @@ export class WorkerManager {
     pathPoints: number[],
     gutter: number = 2,
     strokeWidth: number = 1,
-    strokeRandomness: number = 0
+    strokeRandomness: number = 0,
+    pressureValues?: number[]
   ): Promise<number[][]> {
     return this.sendMessage('generateFlowPaths', {
       flowField,
@@ -84,7 +85,8 @@ export class WorkerManager {
       pathPoints,
       gutter,
       strokeWidth,
-      strokeRandomness
+      strokeRandomness,
+      pressureValues
     });
   }
 
