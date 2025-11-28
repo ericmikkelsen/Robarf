@@ -54,39 +54,115 @@ export class DrawingManager {
     /**
      * Returns a PNG Blob of the current drawing (for DrawingControls to use).
      */
+    public async getPngBlob(): Promise<Blob> {
+      console.log('[png] getPngBlob called');
+      
+      // Sync memory SVG first to include all strokes
+      this.syncToMemorySvg();
+      
+      const viewBox = this.svg.viewBox.baseVal;
+      const width = viewBox.width || this.svg.clientWidth || 800;
+      const height = viewBox.height || this.svg.clientHeight || 600;
+      console.log('[png] dimensions:', width, height);
+      
+      // Create a complete SVG with all strokes
+      const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      tempSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      tempSvg.setAttribute('width', String(width));
+      tempSvg.setAttribute('height', String(height));
+      tempSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      
+      // Copy background color
+      const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
+      tempSvg.style.backgroundColor = bgColor;
+      
+      // Add a background rect
+      const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bgRect.setAttribute('width', '100%');
+      bgRect.setAttribute('height', '100%');
+      bgRect.setAttribute('fill', bgColor);
+      tempSvg.appendChild(bgRect);
+      
+      // Clone all stroke groups from memory SVG
+      const memoryGroups = this.memorySvg.querySelectorAll('.stroke-group');
+      memoryGroups.forEach(group => {
+        tempSvg.appendChild(group.cloneNode(true));
+      });
+      
+      // Clone current stroke groups
+      this.strokeGroups.forEach(group => {
+        tempSvg.appendChild(group.cloneNode(true));
+      });
+      
+      console.log('[png] total groups:', memoryGroups.length + this.strokeGroups.length);
+      
+      // Serialize to string
+      const svgString = new XMLSerializer().serializeToString(tempSvg);
+      const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      
+      // Create canvas and draw
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Failed to create 2D context');
+      
+      // Load and draw the SVG
+      const img = new Image();
+      
+      return new Promise<Blob>((resolve, reject) => {
+        img.onload = () => {
+          console.log('[png] image loaded');
+          ctx.drawImage(img, 0, 0, width, height);
+          URL.revokeObjectURL(svgUrl);
+          
+          canvas.toBlob((blob) => {
+            if (blob) {
+              console.log('[png] blob created:', blob.size);
+              resolve(blob);
+            } else {
+              reject(new Error('Failed to create blob'));
+            }
+          }, 'image/png');
+        };
+        
+        img.onerror = (e) => {
+          console.error('[png] image load error:', e);
+          URL.revokeObjectURL(svgUrl);
+          reject(new Error('Failed to load SVG as image'));
+        };
+        
+        img.src = svgUrl;
+      });
+    }
+    
     /**
      * Utility: Draws SVG groups to a canvas context.
+     * @deprecated Use getPngBlob instead
      */
     private async drawGroupsToCanvas(ctx: CanvasRenderingContext2D, groups: SVGGElement[], width: number, height: number): Promise<void> {
+      console.log('[png] drawGroupsToCanvas called, groups:', groups.length);
       for (const group of groups) {
         const svgData = new XMLSerializer().serializeToString(group);
         const img = new window.Image();
         const svgBlob = new Blob([svgData], { type: 'image/svg+xml' });
         const svgUrl = URL.createObjectURL(svgBlob);
-        await new Promise<void>((resolve) => {
+        await new Promise<void>((resolve, reject) => {
           img.onload = () => {
             ctx.drawImage(img, 0, 0, width, height);
             URL.revokeObjectURL(svgUrl);
             resolve();
           };
+          img.onerror = (e) => {
+            console.error('[png] img load error:', e);
+            URL.revokeObjectURL(svgUrl);
+            resolve(); // Continue even on error
+          };
           img.src = svgUrl;
         });
       }
-    }
-
-    public async getPngBlob(): Promise<Blob> {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Failed to create 2D context');
-      const viewBox = this.svg.viewBox.baseVal;
-      canvas.width = viewBox.width;
-      canvas.height = viewBox.height;
-      await this.drawGroupsToCanvas(ctx, this.strokeGroups, viewBox.width, viewBox.height);
-      return await new Promise<Blob>((resolve) => {
-        canvas.toBlob((blob) => {
-          if (blob) resolve(blob);
-        }, 'image/png');
-      });
+      console.log('[png] drawGroupsToCanvas done');
     }
   private svg: SVGSVGElement;
   private canvas: HTMLCanvasElement;

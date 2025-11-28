@@ -113,9 +113,9 @@ class RobarfApp {
     this.controls.addEventListener('generate-flow-field', (e: Event) => this.handleGenerateFlowField(e as CustomEvent));
     this.controls.addEventListener('clear-canvas', () => this.handleClearCanvas());
     this.controls.addEventListener('export-svg', () => this.handleExportSvg());
-    this.controls.addEventListener('save-png', () => this.handleSavePng());
     this.controls.addEventListener('pressure-gutter-toggle', (e: Event) => this.handlePressureGutterToggle(e as CustomEvent));
     this.controls.addEventListener('request-export-svg', () => this.updateExportSvgLink());
+    this.controls.addEventListener('request-export-png', () => this.updateExportPngLink());
 
     // Window resize
     window.addEventListener('resize', this.handleResize.bind(this));
@@ -333,6 +333,28 @@ class RobarfApp {
       (this.controls as any).setExportSvg(svgString);
     }
   }
+  
+  // Generate PNG and trigger download (async operation)
+  private async updateExportPngLink() {
+    console.log('[png] updateExportPngLink called');
+    try {
+      const pngBlob = await this.drawingManager.getPngBlob();
+      console.log('[png] got blob:', pngBlob.size, 'bytes');
+      // Create a temporary anchor to trigger download
+      const url = URL.createObjectURL(pngBlob);
+      console.log('[png] created url:', url);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'drawing.png';
+      document.body.appendChild(a);
+      a.click();
+      console.log('[png] clicked anchor');
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('[png] PNG export failed:', error);
+    }
+  }
 
   private async handleExportSvg() {
     try {
@@ -358,32 +380,6 @@ class RobarfApp {
     } catch (error) {
       console.error('Export failed:', error);
       this.updateStatus('Export failed.');
-    }
-  }
-
-  private async handleSavePng() {
-    try {
-      this.updateStatus('Generating PNG...');
-      const pngBlob = await this.drawingManager.getPngBlob();
-      if ('setExportPng' in this.controls) {
-        (this.controls as any).setExportPng(pngBlob);
-      }
-      // Trigger download programmatically
-      const controlsEl = this.controls as HTMLElement;
-      let pngAnchor: HTMLAnchorElement | null = null;
-      if ((controlsEl as any).shadowRoot) {
-        pngAnchor = (controlsEl as any).shadowRoot.getElementById('save-png') as HTMLAnchorElement | null;
-      }
-      if (!pngAnchor) {
-        pngAnchor = document.getElementById('save-png') as HTMLAnchorElement | null;
-      }
-      if (pngAnchor) {
-        setTimeout(() => pngAnchor!.click(), 50);
-      }
-      this.updateStatus('PNG export link is ready.');
-    } catch (error) {
-      console.error('PNG export failed:', error);
-      this.updateStatus('PNG export failed.');
     }
   }
 

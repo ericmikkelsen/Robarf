@@ -422,9 +422,20 @@ class DrawingControls extends HTMLElement {
         }
       });
     }
-    const savePng = this.shadowRoot.getElementById('save-png');
+    const savePng = this.shadowRoot.getElementById('save-png') as HTMLAnchorElement;
     if (savePng) {
-      savePng.replaceWith(savePng.cloneNode(true));
+      const newSavePng = savePng.cloneNode(true) as HTMLAnchorElement;
+      savePng.replaceWith(newSavePng);
+      
+      // PNG generation is async, so we handle click, prevent default, and dispatch event
+      // Main.ts will generate the blob and trigger download
+      newSavePng.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.dispatchEvent(new CustomEvent('request-export-png', {
+          bubbles: true,
+          composed: true
+        }));
+      });
     }
 
     // Preset buttons
@@ -513,6 +524,17 @@ class DrawingControls extends HTMLElement {
       const url = URL.createObjectURL(blob);
       exportLink.href = url;
       exportLink.download = 'drawing.svg';
+    }
+  }
+  
+  // Set PNG blob for export (creates blob URL)
+  public setExportPng(pngBlob: Blob) {
+    if (!this.shadowRoot) return;
+    const exportLink = this.shadowRoot.getElementById('save-png') as HTMLAnchorElement | null;
+    if (exportLink) {
+      const url = URL.createObjectURL(pngBlob);
+      exportLink.href = url;
+      exportLink.download = 'drawing.png';
     }
   }
 
