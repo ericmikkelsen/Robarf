@@ -214,8 +214,11 @@ function generateParallelPaths(
       const pressure = pressureValues ? (pressureValues[i] ?? 0.5) : 0.5;
       // Pressure modifies offset: high pressure = larger offset (paths spread wider)
       // low pressure = smaller offset (paths bunch together)
-      // Map pressure 0-1 to multiplier 0.1-2.0 (low pressure = very tight, high = wide)
-      const pressureMultiplier = 0.1 + pressure * 1.9;
+      // Use exponential curve: light touch stays very tight, heavy pressure expands to max
+      // pressure^2 gives a steeper curve at low end
+      const expPressure = pressure * pressure;
+      // Map to multiplier 0.02-2.0 (low pressure = very tight, high = wide)
+      const pressureMultiplier = 0.02 + expPressure * 1.98;
       const pressureDist = dist * pressureMultiplier;
       
       // Per-point jitter using position-based randomness (deterministic per point)
