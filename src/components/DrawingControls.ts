@@ -178,6 +178,27 @@ class DrawingControls extends HTMLElement {
           cursor: not-allowed;
         }
         
+        .button, a.button {
+          display: inline-block;
+          text-align: center;
+          text-decoration: none;
+          background: #007acc;
+          color: white;
+          border: none;
+          cursor: pointer;
+          font-weight: 500;
+          transition: background-color 0.2s;
+          padding: 1rem .25rem;
+          border-radius: 4px;
+          font-size: 0.85rem;
+          font-family: inherit;
+          box-sizing: border-box;
+        }
+        
+        .button:hover, a.button:hover {
+          background: #005a9e;
+        }
+        
         .button-group {
           display: grid;
           grid-template-columns: 1fr 1fr;
@@ -260,8 +281,8 @@ class DrawingControls extends HTMLElement {
       <div class="button-group" style="grid-template-columns: 1fr 1fr 1fr 1fr 1fr;">
         <input type="color" id="background-color" value="#2C1376" title="Background Color">
         <input type="color" id="flow-stroke-color" value="#ff0000" title="Stroke Color">
-        <a id="export-svg" href="#" class="button" style="display: inline-block; text-align: center; text-decoration: none;">Export</a>
-        <a id="save-png" href="#" class="button" style="display: inline-block; text-align: center; text-decoration: none;">Save PNG</a>
+        <a id="export-svg" href="#" class="button">Export</a>
+        <a id="save-png" href="#" class="button">Save PNG</a>
         <button id="clear-canvas" type="button">Clear</button>
       </div>
       
