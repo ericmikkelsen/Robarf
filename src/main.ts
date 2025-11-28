@@ -351,11 +351,7 @@ class RobarfApp {
       canvas.setAttribute('width', `${Math.round(rect.width)}`);
       canvas.setAttribute('height', `${Math.round(rect.height)}`);
       canvas.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
-
-      // Ask DrawingManager to resize raster canvas and redraw rasterized groups from source SVG
-      if (this.drawingManager) {
-        this.drawingManager.resizeAndRedraw(Math.round(rect.width), Math.round(rect.height));
-      }
+      // DrawingManager now preserves canvas through resize internally; no redraw here
     }, 100);
   }
 

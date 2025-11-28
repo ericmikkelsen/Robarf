@@ -140,9 +140,9 @@ function generateParallelPaths(
     smoothedDirs.push({dx, dy, px: -dy, py: dx});
   }
 
-  // Spacing should account for stroke thickness to avoid overlap
-  const baseSpacing = Math.max(1, gutter + strokeWidth);
-  const maxRadius = 0.45 * Math.min(canvasWidth, canvasHeight); // keep within view ~45%
+  // Spacing accounts for stroke thickness; increase base slightly to start paths farther apart
+  const baseSpacing = Math.max(1, (gutter + strokeWidth) * 1.0);
+  const maxRadius = 0.3 * Math.min(canvasWidth, canvasHeight); // keep within view ~30% (reduced from 45%)
   
   // Distribute paths across total width but cap to keep visible
   const unclampedTotal = baseSpacing * numPaths;
@@ -150,19 +150,28 @@ function generateParallelPaths(
   const spacingPerPath = totalWidth / Math.max(1, numPaths);
   
   for (let p = 0; p < numPaths; p++) {
-    // Alternate sides and calculate distance based on position in distribution
-    const side = (p % 2 === 0) ? 1 : -1;
-    const offsetLevel = Math.floor(p / 2) + 1;
-    const dist = Math.min(spacingPerPath * offsetLevel, maxRadius);
-    
-    // Create one complete offset line following the entire path
+    // Randomize side per path to avoid regular alternation
+    const side = Math.random() < 0.5 ? -1 : 1;
+    // Vary offset level non-paired: spread paths more irregularly
+    const irregularLevel = 1 + Math.floor(Math.random() * (p + 1));
+    const distVariation = 0.6 + Math.random() * 0.8; // 0.6..1.4
+    const dist = Math.min(spacingPerPath * irregularLevel * distVariation, maxRadius);
+
+    // Path-local jitter config
+    const jitterAmp = Math.min(4, gutter * 0.5 + strokeWidth * 0.3); // bounded jitter amplitude
+    const tangentAmp = jitterAmp * 0.5; // smaller tangential jitter
+
+    // Create one complete offset line following the entire path with jitter
     for (let i = 0; i < numPoints; i++) {
       const ix = i * 2;
       const x = pathPoints[ix];
       const y = pathPoints[ix + 1];
-      const {px, py} = smoothedDirs[i];
-      const ox = x + px * dist * side;
-      const oy = y + py * dist * side;
+      const {dx, dy, px, py} = smoothedDirs[i];
+      // Per-point jitter
+      const jx = (Math.random() - 0.5) * 2 * jitterAmp;      // perpendicular jitter scalar
+      const tx = (Math.random() - 0.5) * 2 * tangentAmp;     // tangential jitter scalar
+      const ox = x + px * (dist * side + jx) + dx * tx;
+      const oy = y + py * (dist * side + jx) + dy * tx;
       result.push(ox, oy);
     }
     // separator

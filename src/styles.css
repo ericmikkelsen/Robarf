@@ -1,3 +1,7 @@
+/* Smooth transition for flow field paths */
+.flow-path-transition {
+  transition: stroke 0.15s, stroke-width 0.15s;
+}
 html {
   scroll-behavior: smooth;
 }
