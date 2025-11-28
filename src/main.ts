@@ -12,10 +12,7 @@ class RobarfApp {
           this.drawingManager.setStrokeWidth(detail.value);
           break;
         case 'background-color-change': {
-          const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
-          if (canvas) canvas.style.backgroundColor = detail.color;
-          const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
-          if (rasterCanvas) rasterCanvas.style.backgroundColor = detail.color;
+          this.drawingManager.setBackgroundColor(detail.color);
           break;
         }
         case 'flow-stroke-color-change':

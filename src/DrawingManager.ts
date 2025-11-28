@@ -197,6 +197,10 @@ export class DrawingManager {
   // Removed: redrawSeq (no longer needed)
   // Track the last generated blob URL so we can revoke it to avoid leaks
   private lastExportUrl: string | null = null;
+  // Hint text shown before first stroke
+  private hintText: SVGTextElement | null = null;
+  // Background color for exports
+  private backgroundColor = '#2C1376';
 
 
   constructor(svgElement: SVGSVGElement) {
@@ -216,6 +220,7 @@ export class DrawingManager {
     this.setupLayers();
     this.setupEventListeners();
     this.setupViewBox();
+    this.createHintText();
 
     // Create in-memory SVG for completed strokes
     this.memorySvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -234,11 +239,41 @@ export class DrawingManager {
     this.cursorLayer = this.svg.querySelector('#cursor-layer') || this.createLayer('cursor-layer');
   }
 
+  public setBackgroundColor(color: string) {
+    this.backgroundColor = color;
+    // Only set on raster canvas - SVG must be transparent to show canvas behind it
+    this.canvas.style.backgroundColor = color;
+    // Clear SVG background so raster canvas shows through
+    this.svg.style.backgroundColor = 'transparent';
+  }
+
   private createLayer(id: string): SVGGElement {
     const layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     layer.id = id;
     this.svg.appendChild(layer);
     return layer;
+  }
+
+  private createHintText() {
+    this.hintText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    this.hintText.setAttribute('x', '50%');
+    this.hintText.setAttribute('y', '50%');
+    this.hintText.setAttribute('text-anchor', 'middle');
+    this.hintText.setAttribute('dominant-baseline', 'middle');
+    this.hintText.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+    this.hintText.setAttribute('font-size', '48');
+    this.hintText.setAttribute('font-family', 'system-ui, sans-serif');
+    this.hintText.setAttribute('font-weight', 'bold');
+    this.hintText.setAttribute('pointer-events', 'none');
+    this.hintText.textContent = 'Draw!';
+    this.svg.appendChild(this.hintText);
+  }
+
+  private hideHintText() {
+    if (this.hintText) {
+      this.hintText.remove();
+      this.hintText = null;
+    }
   }
 
   private createCursorIndicator() {
@@ -272,9 +307,10 @@ export class DrawingManager {
     this.canvas.width = rect.width;
     this.canvas.height = rect.height;
 
-    // Match background color
-    const bgColor = this.svg.style.backgroundColor || '#2a1a3d';
+    // Match background color - set on canvas only, SVG stays transparent
+    const bgColor = this.backgroundColor || '#2C1376';
     this.canvas.style.backgroundColor = bgColor;
+    this.svg.style.backgroundColor = 'transparent';
   }
 
   private setupEventListeners() {
@@ -418,7 +454,7 @@ export class DrawingManager {
 
   private handleStart(event: MouseEvent) {
     // erase mode removed
-
+    this.hideHintText();
     this.isDrawing = true;
     const point = this.getEventPoint(event);
     this.startNewStroke(point);
@@ -427,7 +463,7 @@ export class DrawingManager {
   private handleTouchStart(event: TouchEvent) {
     event.preventDefault();
     // erase mode removed
-
+    this.hideHintText();
     this.isDrawing = true;
     const point = this.getEventPoint(event);
     this.startNewStroke(point);
