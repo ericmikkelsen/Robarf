@@ -8,52 +8,294 @@ export const F64Array_ID: i32 = idof<Float64Array>();
 function minF(a: f32, b: f32): f32 { return a < b ? a : b; }
 function maxF(a: f32, b: f32): f32 { return a > b ? a : b; }
 
-// Compute smoothed perpendiculars along the path
-function computePerps(points: Float32Array): Float32Array {
-  const numPoints = points.length / 2;
-  const perps = new Float32Array(numPoints * 2);
-  const windowSize = <i32>Math.min(5, Math.floor(numPoints / 10));
+// Seeded RNG for deterministic path generation (matching JS implementation)
+class SeededRNG {
+  private seed: u32;
+  
+  constructor(seed: u32) {
+    this.seed = seed;
+  }
+  
+  // Get deterministic random for a specific path and point index
+  forPoint(pathIndex: i32, pointIndex: i32, channel: i32): f32 {
+    let h: u32 = this.seed;
+    h ^= <u32>pathIndex * 0x85ebca6b;
+    h ^= <u32>pointIndex * 0xc2b2ae35;
+    h ^= <u32>channel * 0x27d4eb2d;
+    h = <u32>Math.imul(<i32>h ^ <i32>(h >>> 15), <i32>h | 1);
+    h ^= h + <u32>Math.imul(<i32>h ^ <i32>(h >>> 7), <i32>h | 61);
+    return <f32>((h ^ (h >>> 14)) >>> 0) / 4294967296.0;
+  }
+}
 
+// Compute smoothed directions with mode-specific windowing
+function computeSmoothDirections(
+  points: Float32Array, 
+  pathMode: i32  // 0 = ribbon, 1 = train
+): Float32Array {
+  const numPoints = points.length / 2;
+  const dirs = new Float32Array(numPoints * 4); // dx, dy, px, py per point
+  
+  // Build array of direction + perpendicular for each point
   for (let i = 0; i < numPoints; i++) {
-    const ixPrev = max(0, i - windowSize) * 2;
-    const ixNext = min(numPoints - 1, i + windowSize) * 2;
+    let ixPrev: i32, ixCurr: i32;
+    
+    if (i === 0) {
+      // First point: look forward
+      ixPrev = 0;
+      ixCurr = 2;
+    } else {
+      // Train mode: look farther back for straighter lines
+      // Ribbon mode: look back less for more responsive curves
+      const windowSize = pathMode === 1 
+        ? <i32>Math.min(12, i)  // Train: longer window
+        : <i32>Math.min(8, i);  // Ribbon: shorter window
+      ixPrev = max(0, i - windowSize) * 2;
+      ixCurr = i * 2;
+    }
+    
     const xPrev = points[ixPrev];
     const yPrev = points[ixPrev + 1];
-    const xNext = points[ixNext];
-    const yNext = points[ixNext + 1];
-
-    let dx = xNext - xPrev;
-    let dy = yNext - yPrev;
-    let len = Mathf.sqrt(dx * dx + dy * dy);
-    if (len == 0) len = 1;
-    dx /= len; dy /= len;
-    // perpendicular = (-dy, dx)
-    perps[i * 2] = -dy;
-    perps[i * 2 + 1] = dx;
+    const xCurr = points[ixCurr];
+    const yCurr = points[ixCurr + 1];
+    let dx = xCurr - xPrev;
+    let dy = yCurr - yPrev;
+    const len = Mathf.sqrt(dx * dx + dy * dy) || 1.0;
+    dx /= len;
+    dy /= len;
+    
+    // Perpendicular
+    const px = -dy;
+    const py = dx;
+    
+    dirs[i * 4] = dx;
+    dirs[i * 4 + 1] = dy;
+    dirs[i * 4 + 2] = px;
+    dirs[i * 4 + 3] = py;
   }
-
-  // Smooth with a small window
-  const smoothWindow: i32 = 3;
-  const out = new Float32Array(numPoints * 2);
+  
+  // Apply direction smoothing with mode-specific window
+  const smoothWindow = pathMode === 1 ? 8 : 6; // Train = 8, Ribbon = 6
+  const smoothedDirs = new Float32Array(numPoints * 4);
+  
   for (let i = 0; i < numPoints; i++) {
     let sumDx: f32 = 0.0, sumDy: f32 = 0.0;
     let count: i32 = 0;
-    for (let j = max(0, i - smoothWindow); j <= min(numPoints - 1, i + smoothWindow); j++) {
-      sumDx += perps[j * 2];
-      sumDy += perps[j * 2 + 1];
+    
+    for (let j = max(0, i - smoothWindow); j <= i; j++) {
+      sumDx += dirs[j * 4];
+      sumDy += dirs[j * 4 + 1];
       count++;
     }
-    const avgDx: f32 = sumDx / <f32>count;
-    const avgDy: f32 = sumDy / <f32>count;
-    let len: f32 = <f32>Mathf.sqrt(avgDx * avgDx + avgDy * avgDy);
-    if (len == 0) len = 1;
-    out[i * 2] = avgDx / len;
-    out[i * 2 + 1] = avgDy / len;
+    
+    const avgDx = sumDx / <f32>count;
+    const avgDy = sumDy / <f32>count;
+    const len = Mathf.sqrt(avgDx * avgDx + avgDy * avgDy) || 1.0;
+    
+    smoothedDirs[i * 4] = avgDx / len;
+    smoothedDirs[i * 4 + 1] = avgDy / len;
+    smoothedDirs[i * 4 + 2] = -avgDy / len; // px
+    smoothedDirs[i * 4 + 3] = avgDx / len;  // py
   }
-  return out;
+  
+  return smoothedDirs;
 }
 
-// Exported function: generate parallel offset paths
+// Point decimation for Train mode
+function decimatePoints(points: Float32Array, rate: i32): Float32Array {
+  const numPoints = points.length / 2;
+  const decimated = new Float32Array((numPoints / rate + 1) * 2);
+  let w = 0;
+  
+  for (let i = 0; i < numPoints; i += rate) {
+    decimated[w++] = points[i * 2];
+    decimated[w++] = points[i * 2 + 1];
+  }
+  
+  const result = new Float32Array(w);
+  for (let i = 0; i < w; i++) {
+    result[i] = decimated[i];
+  }
+  
+  return result;
+}
+
+// Enhanced function: generate parallel offset paths with all features
+export function generateParallelPathsV2(
+  pointsPtr: usize,
+  pointsLen: i32,
+  numPaths: i32,
+  gutter: f32,
+  strokeWidth: f32,
+  canvasWidth: f32,
+  canvasHeight: f32,
+  strokeRandomness: f32,
+  seed: u32,
+  pathMode: i32,  // 0 = ribbon, 1 = train
+  pressurePtr: usize,
+  pressureLen: i32
+): usize {
+  let points = changetype<Float32Array>(pointsPtr);
+  let numPoints = pointsLen / 2;
+  
+  if (numPoints < 2 || numPaths <= 0) {
+    const empty = new Float32Array(0);
+    return changetype<usize>(empty);
+  }
+  
+  // Train mode: adaptive decimation based on movement speed
+  if (pathMode === 1 && numPoints >= 2) {
+    let totalDistance: f32 = 0.0;
+    for (let i = 1; i < numPoints; i++) {
+      const dx = points[i * 2] - points[(i - 1) * 2];
+      const dy = points[i * 2 + 1] - points[(i - 1) * 2 + 1];
+      totalDistance += Mathf.sqrt(dx * dx + dy * dy);
+    }
+    const avgSpacing = totalDistance / <f32>numPoints;
+    
+    // Adaptive decimation rate - only decimate if we have enough points
+    if (numPoints > 6) {
+      const decimationRate = avgSpacing < 2.0 ? 4 : avgSpacing < 4.0 ? 3 : 2;
+      points = decimatePoints(points, decimationRate);
+      numPoints = points.length / 2;
+    }
+  }
+  
+  if (numPoints < 2) {
+    const empty = new Float32Array(0);
+    return changetype<usize>(empty);
+  }
+  
+  const smoothedDirs = computeSmoothDirections(points, pathMode);
+  const rng = new SeededRNG(seed);
+  
+  // Spacing calculation
+  const baseSpacing = Mathf.max(1.0, (gutter + strokeWidth) * 1.0);
+  const totalWidth = baseSpacing * <f32>numPaths;
+  const spacingPerPath = totalWidth / Mathf.max(1.0, <f32>numPaths);
+  
+  // Pressure values (optional)
+  const hasPressure = pressureLen > 0;
+  const pressureValues = hasPressure ? changetype<Float32Array>(pressurePtr) : new Float32Array(0);
+  
+  // Jitter config (Train mode: no jitter; Ribbon mode: full jitter)
+  const randomnessFactor = strokeRandomness / 100.0;
+  const baseJitter = gutter * 0.8 + strokeWidth * 0.5;
+  const jitterAmp = pathMode === 1 ? 0.0 : Mathf.min(8.0, baseJitter) * randomnessFactor * 2.0;
+  const tangentAmp = jitterAmp * 0.6;
+  
+  // Output buffer (rough upper bound)
+  const outLen = (numPoints + 1) * 2 * numPaths;
+  const result = new Float32Array(outLen);
+  let w = 0;
+  
+  for (let p = 0; p < numPaths; p++) {
+    let side: f32, dist: f32;
+    
+    if (pathMode === 1) {
+      // Train mode: perfectly even spacing
+      const centeredP = <f32>p - (<f32>numPaths - 1.0) / 2.0;
+      const signedDist = centeredP * spacingPerPath;
+      side = signedDist < 0.0 ? -1.0 : 1.0;
+      dist = Mathf.abs(signedDist);
+    } else {
+      // Ribbon mode: linear signed with randomness
+      const centeredP = <f32>p - (<f32>numPaths - 1.0) / 2.0;
+      const signedBaseDist = centeredP * spacingPerPath;
+      const randomVariation = (rng.forPoint(p, 0, 2) - 0.5) * 0.6 * spacingPerPath;
+      const signedDist = signedBaseDist + randomVariation;
+      side = signedDist < 0.0 ? -1.0 : 1.0;
+      dist = Mathf.abs(signedDist);
+    }
+    
+    // Build raw offset points
+    const rawPoints = new Float32Array(numPoints * 2);
+    
+    for (let i = 0; i < numPoints; i++) {
+      const x = points[i * 2];
+      const y = points[i * 2 + 1];
+      const dx = smoothedDirs[i * 4];
+      const dy = smoothedDirs[i * 4 + 1];
+      const px = smoothedDirs[i * 4 + 2];
+      const py = smoothedDirs[i * 4 + 3];
+      
+      // Pressure multiplier
+      let pressureMultiplier: f32 = 1.0;
+      if (hasPressure && i < pressureLen) {
+        const pressure = pressureValues[i];
+        const expPressure = pressure * pressure;
+        pressureMultiplier = 0.02 + expPressure * 1.98;
+      }
+      
+      // Curvature modulation (Ribbon mode only)
+      let curvatureMod: f32 = 1.0;
+      if (pathMode === 0 && i > 0) {
+        const prevDx = smoothedDirs[(i - 1) * 4];
+        const prevDy = smoothedDirs[(i - 1) * 4 + 1];
+        const cross = prevDx * dy - prevDy * dx;
+        const turnFactor = side * cross;
+        
+        if (turnFactor > 0.0) {
+          // Inside turn: compress
+          curvatureMod = Mathf.max(0.1, 1.0 - Mathf.abs(cross) * 3.5);
+        } else {
+          // Outside turn: expand
+          curvatureMod = Mathf.min(1.8, 1.0 + Mathf.abs(cross) * 0.8);
+        }
+      }
+      
+      const pressureDist = dist * pressureMultiplier * curvatureMod;
+      
+      // Per-point jitter
+      const jx = (rng.forPoint(p, i, 0) - 0.5) * 2.0 * jitterAmp;
+      const tx = (rng.forPoint(p, i, 1) - 0.5) * 2.0 * tangentAmp;
+      const ox: f32 = <f32>(x + px * (pressureDist * side + jx) + dx * tx);
+      const oy: f32 = <f32>(y + py * (pressureDist * side + jx) + dy * tx);
+      
+      rawPoints[i * 2] = ox;
+      rawPoints[i * 2 + 1] = oy;
+    }
+    
+    // Apply smoothing (Ribbon only)
+    const smoothWindow = pathMode === 1 ? 0 : 5;
+    
+    if (smoothWindow > 0) {
+      for (let i = 0; i < numPoints; i++) {
+        let sumX: f32 = 0.0, sumY: f32 = 0.0;
+        let count: i32 = 0;
+        
+        for (let j = max(0, i - smoothWindow); j <= i; j++) {
+          sumX += rawPoints[j * 2];
+          sumY += rawPoints[j * 2 + 1];
+          count++;
+        }
+        
+        result[w++] = sumX / <f32>count;
+        result[w++] = sumY / <f32>count;
+      }
+    } else {
+      // No smoothing for Train
+      for (let i = 0; i < numPoints; i++) {
+        result[w++] = rawPoints[i * 2];
+        result[w++] = rawPoints[i * 2 + 1];
+      }
+    }
+    
+    // Separator
+    result[w++] = -1.0;
+    result[w++] = -1.0;
+  }
+  
+  // Trim result to actual size
+  const finalResult = new Float32Array(w);
+  for (let i = 0; i < w; i++) {
+    finalResult[i] = result[i];
+  }
+  
+  return changetype<usize>(finalResult);
+}
+
+// Legacy function for backward compatibility
 export function generateParallelPaths(
   pointsPtr: usize,
   pointsLen: i32,
@@ -63,48 +305,23 @@ export function generateParallelPaths(
   canvasWidth: f32,
   canvasHeight: f32
 ): usize {
-  const points = changetype<Float32Array>(pointsPtr);
-  const numPoints = pointsLen / 2;
-  if (numPoints < 2 || numPaths <= 0) {
-    // Return empty Float32Array (return array pointer, not buffer)
-    const empty = new Float32Array(0);
-    return changetype<usize>(empty);
-  }
-
-  const perps = computePerps(points);
-  const baseSpacing: f32 = Mathf.max(1.0, gutter + strokeWidth);
-  const maxRadius: f32 = <f32>(0.45) * Mathf.min(canvasWidth, canvasHeight);
-  const unclampedTotal: f32 = baseSpacing * <f32>numPaths;
-  const totalWidth: f32 = Mathf.min(unclampedTotal, maxRadius);
-  const spacingPerPath: f32 = totalWidth / Mathf.max(1.0, <f32>numPaths);
-
-  // Flat output with -1,-1 separators
-  const outLen = (numPoints + 1) * 2 * numPaths; // rough upper bound
-  const result = new Float32Array(outLen);
-  let w = 0;
-
-  for (let p = 0; p < numPaths; p++) {
-    const side: f32 = (p % 2 == 0) ? 1.0 : -1.0;
-    const offsetLevel: f32 = <f32>(p / 2 | 0) + 1.0;
-    const dist: f32 = Mathf.min(spacingPerPath * offsetLevel, maxRadius);
-
-    for (let i = 0; i < numPoints; i++) {
-      const x = points[i * 2];
-      const y = points[i * 2 + 1];
-      const px = perps[i * 2];
-      const py = perps[i * 2 + 1];
-      const ox = x + px * dist * side;
-      const oy = y + py * dist * side;
-      result[w++] = ox;
-      result[w++] = oy;
-    }
-    // separator
-    result[w++] = -1.0;
-    result[w++] = -1.0;
-  }
-
-  // Return the managed array pointer for loader __getArray
-  return changetype<usize>(result);
+  // Call V2 with default parameters (Ribbon mode, no pressure, default randomness)
+  // Use a simple seed based on pointsLen to avoid Date dependency
+  const simpleSeed: u32 = <u32>(pointsLen * 12345 + numPaths * 67890);
+  return generateParallelPathsV2(
+    pointsPtr,
+    pointsLen,
+    numPaths,
+    gutter,
+    strokeWidth,
+    canvasWidth,
+    canvasHeight,
+    50.0,  // default strokeRandomness
+    simpleSeed,
+    0,     // ribbon mode
+    0,     // no pressure
+    0
+  );
 }
 
 // Flow field computation functions

@@ -24,6 +24,10 @@ async function instantiate(module, imports = {}) {
   const { exports } = await WebAssembly.instantiate(module, adaptedImports);
   const memory = exports.memory || imports.env.memory;
   const adaptedExports = Object.setPrototypeOf({
+    generateParallelPathsV2(pointsPtr, pointsLen, numPaths, gutter, strokeWidth, canvasWidth, canvasHeight, strokeRandomness, seed, pathMode, pressurePtr, pressureLen) {
+      // assembly/index/generateParallelPathsV2(usize, i32, i32, f32, f32, f32, f32, f32, u32, i32, usize, i32) => usize
+      return exports.generateParallelPathsV2(pointsPtr, pointsLen, numPaths, gutter, strokeWidth, canvasWidth, canvasHeight, strokeRandomness, seed, pathMode, pressurePtr, pressureLen) >>> 0;
+    },
     generateParallelPaths(pointsPtr, pointsLen, numPaths, gutter, strokeWidth, canvasWidth, canvasHeight) {
       // assembly/index/generateParallelPaths(usize, i32, i32, f32, f32, f32, f32) => usize
       return exports.generateParallelPaths(pointsPtr, pointsLen, numPaths, gutter, strokeWidth, canvasWidth, canvasHeight) >>> 0;
@@ -101,6 +105,7 @@ export const {
   memory,
   F32Array_ID,
   F64Array_ID,
+  generateParallelPathsV2,
   generateParallelPaths,
   generateFlowField,
   generateFlowPaths,

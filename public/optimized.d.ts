@@ -11,6 +11,23 @@ export declare const F64Array_ID: {
   get value(): number
 };
 /**
+ * assembly/index/generateParallelPathsV2
+ * @param pointsPtr `usize`
+ * @param pointsLen `i32`
+ * @param numPaths `i32`
+ * @param gutter `f32`
+ * @param strokeWidth `f32`
+ * @param canvasWidth `f32`
+ * @param canvasHeight `f32`
+ * @param strokeRandomness `f32`
+ * @param seed `u32`
+ * @param pathMode `i32`
+ * @param pressurePtr `usize`
+ * @param pressureLen `i32`
+ * @returns `usize`
+ */
+export declare function generateParallelPathsV2(pointsPtr: number, pointsLen: number, numPaths: number, gutter: number, strokeWidth: number, canvasWidth: number, canvasHeight: number, strokeRandomness: number, seed: number, pathMode: number, pressurePtr: number, pressureLen: number): number;
+/**
  * assembly/index/generateParallelPaths
  * @param pointsPtr `usize`
  * @param pointsLen `i32`
