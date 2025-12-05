@@ -110,19 +110,18 @@ class RobarfApp {
     canvas.addEventListener('stroke-completed', (e: Event) => this.handleStrokeCompleted(e as CustomEvent));
     canvas.addEventListener('stroke-in-progress', (e: Event) => this.handleStrokeInProgress(e as CustomEvent));
 
-    // Control events
-    this.controls.addEventListener('stroke-width-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
-    this.controls.addEventListener('toggle-grid', (e: Event) => this.handleControlEvent(e as CustomEvent));
-    this.controls.addEventListener('background-color-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
-    this.controls.addEventListener('flow-stroke-color-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
-    this.controls.addEventListener('color-randomness-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
-    this.controls.addEventListener('stroke-randomness-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
-    this.controls.addEventListener('gradient-colors-toggle', (e: Event) => this.handleControlEvent(e as CustomEvent));
-    this.controls.addEventListener('gradient-end-color-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
+    // Control events - delegated through handleControlEvent
+    const controlEvents = [
+      'stroke-width-change', 'toggle-grid', 'background-color-change',
+      'flow-stroke-color-change', 'color-randomness-change',
+      'stroke-randomness-change', 'gradient-colors-toggle', 'gradient-end-color-change'
+    ];
+    controlEvents.forEach(eventName => {
+      this.controls.addEventListener(eventName, (e: Event) => this.handleControlEvent(e as CustomEvent));
+    });
     this.controls.addEventListener('generate-flow-field', (e: Event) => this.handleGenerateFlowField(e as CustomEvent));
     this.controls.addEventListener('clear-canvas', () => this.handleClearCanvas());
     this.controls.addEventListener('export-svg', () => this.handleExportSvg());
-    this.controls.addEventListener('pressure-gutter-toggle', (e: Event) => this.handlePressureGutterToggle(e as CustomEvent));
     this.controls.addEventListener('request-export-svg', () => this.updateExportSvgLink());
     this.controls.addEventListener('request-export-png', () => this.updateExportPngLink());
 
@@ -146,7 +145,8 @@ class RobarfApp {
     const clearCanvasBtn = document.getElementById('clear-canvas-btn');
     const brushColorInput = document.getElementById('brush-color-input') as HTMLInputElement;
     
-    // Brush preset buttons
+    // Brush preset buttons - cache shadow root query
+    const shadowRoot = (this.controls as any).shadowRoot;
     const brushPresets = document.querySelectorAll('[data-selector="brush-preset"]');
     brushPresets.forEach(preset => {
       preset.addEventListener('click', () => {
@@ -158,7 +158,6 @@ class RobarfApp {
         const strokeRandomness = parseInt(element.dataset.strokeRandomness || '50');
         
         // Update controls via shadow root
-        const shadowRoot = (this.controls as any).shadowRoot;
         if (shadowRoot) {
           // Update stroke width
           const strokeWidthInput = shadowRoot.getElementById('stroke-width') as HTMLInputElement;
@@ -247,11 +246,6 @@ class RobarfApp {
     if (!this.autoGenerate) {
       this.updateStatus(`Path drawn with ${points.length} points. Generate flow to see paths running parallel to your path.`);
     }
-
-    // Notify DrawingControls to update export links (if needed)
-    if ('updateExportLinks' in this.controls) {
-      (this.controls as any).updateExportLinks(this.drawingManager);
-    }
   }
 
   private handleStrokeInProgress(event: CustomEvent) {
@@ -270,61 +264,6 @@ class RobarfApp {
         this.pendingGenerationFrame = null;
         this.generateFlowFieldForStroke();
       });
-    }
-  }
-
-  private handleStrokeWidthChange(event: CustomEvent) {
-    const { value } = event.detail;
-    this.drawingManager.setStrokeWidth(value);
-  }
-
-  // drawing-mode removed
-
-  private handleBackgroundColorChange(event: CustomEvent) {
-    const { color } = event.detail;
-    const canvas = document.getElementById('canvas') as unknown as SVGSVGElement;
-    if (canvas) {
-      canvas.style.backgroundColor = color;
-    }
-    const rasterCanvas = document.getElementById('raster-canvas') as HTMLCanvasElement;
-    if (rasterCanvas) {
-      rasterCanvas.style.backgroundColor = color;
-    }
-  }
-
-  private handleFlowStrokeColorChange(event: CustomEvent) {
-    const { color } = event.detail;
-    this.drawingManager.setFlowStrokeColor(color);
-  }
-
-  private handleColorRandomnessChange(event: CustomEvent) {
-    const { value } = event.detail;
-    this.drawingManager.setColorRandomness(value);
-  }
-
-  private handleStrokeRandomnessChange(event: CustomEvent) {
-    const { value } = event.detail;
-    this.drawingManager.setStrokeRandomness(value);
-  }
-
-  private handleGradientColorsToggle(event: CustomEvent) {
-    const { enabled } = event.detail;
-    this.drawingManager.setGradientMode(enabled);
-  }
-
-
-  private handleToggleGrid(event: CustomEvent) {
-    const { show } = event.detail || {};
-    this.drawingManager.setShowGrid(!!show);
-  }
-
-  private handlePressureGutterToggle(event: CustomEvent) {
-    const { enabled } = event.detail;
-    this.pressureGutterEnabled = enabled;
-    
-    // Reset to base gutter when disabled
-    if (!enabled) {
-      this.flowFieldSettings.gutter = this.flowFieldSettings.baseGutter;
     }
   }
 
@@ -578,21 +517,14 @@ document.addEventListener('DOMContentLoaded', () => {
   new RobarfApp();
 });
 
-// Prevent default touch behaviors for better mobile experience
-document.addEventListener('touchstart', (e) => {
-  if ((e.target as Element)?.closest('#canvas')) {
-    e.preventDefault();
-  }
-}, { passive: false });
-
-document.addEventListener('touchend', (e) => {
-  if ((e.target as Element)?.closest('#canvas')) {
-    e.preventDefault();
-  }
-}, { passive: false });
-
-document.addEventListener('touchmove', (e) => {
-  if ((e.target as Element)?.closest('#canvas')) {
-    e.preventDefault();
-  }
-}, { passive: false });
+// Prevent default touch behaviors for better mobile experience on canvas
+const canvasElement = document.getElementById('canvas');
+if (canvasElement) {
+  ['touchstart', 'touchend', 'touchmove'].forEach(eventType => {
+    document.addEventListener(eventType, (e) => {
+      if ((e.target as Element)?.closest('#canvas')) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+  });
+}

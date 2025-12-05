@@ -430,12 +430,6 @@ class DrawingControls extends HTMLElement {
           detail: { enabled: !!gradientColors.checked }
         }));
       });
-      // Add input listener as well for better browser compatibility
-      gradientColors.addEventListener('input', () => {
-        this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
-          detail: { enabled: !!gradientColors.checked }
-        }));
-      });
     }
 
     const gradientEndColor = this.shadowRoot.getElementById('gradient-end-color') as HTMLInputElement;
