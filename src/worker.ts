@@ -222,7 +222,30 @@ function generateParallelPaths(
       const expPressure = pressure * pressure;
       // Map to multiplier 0.02-2.0 (low pressure = very tight, high = wide)
       const pressureMultiplier = 0.02 + expPressure * 1.98;
-      const pressureDist = dist * pressureMultiplier;
+      
+      // Calculate curvature for dynamic offset
+      // This prevents "wonky" inside turns by reducing offset radius on the inside
+      // and exaggerating it on the outside for a more organic flow
+      let curvatureMod = 1.0;
+      if (i > 0) {
+        const prev = smoothedDirs[i-1];
+        // Cross product of prev dir and current dir (z-component)
+        const cross = prev.dx * dy - prev.dy * dx;
+        
+        // side * cross > 0 means inside turn
+        const turnFactor = side * cross;
+        
+        if (turnFactor > 0) {
+          // Inside turn: reduce offset to prevent loops/sharp corners
+          // The sharper the turn (larger cross), the more we pull it in
+          curvatureMod = Math.max(0.1, 1.0 - Math.abs(cross) * 4.0);
+        } else {
+          // Outside turn: increase offset to exaggerate the curve
+          curvatureMod = 1.0 + Math.abs(cross) * 2.0;
+        }
+      }
+
+      const pressureDist = dist * pressureMultiplier * curvatureMod;
       
       // Per-point jitter using position-based randomness (deterministic per point)
       const jx = (rng.forPoint(p, i, 0) - 0.5) * 2 * jitterAmp;      // perpendicular jitter scalar
@@ -372,9 +395,12 @@ self.addEventListener('message', async (event) => {
         let paths: number[][];
         
         // Use JS path when pressure data is provided (WASM doesn't support per-point pressure yet)
+        // Also force JS path to support curvature correction (dynamic offset reduction on inside turns)
+        // until WASM module is updated with this logic
+        const forceJS = true; 
         const hasPressureData = pressureData && pressureData.length > 0;
         
-        if (!hasPressureData && wasmModule && wasmModule.exports && typeof wasmModule.exports.generateParallelPaths === 'function') {
+        if (!forceJS && !hasPressureData && wasmModule && wasmModule.exports && typeof wasmModule.exports.generateParallelPaths === 'function') {
           const canvasWidth = gw * cs;
           const canvasHeight = gh * cs;
           
