@@ -115,6 +115,36 @@ class DrawingControls extends HTMLElement {
           color: #ccc;
           font-weight: 500;
         }
+
+        /* Base styles for checkbox and radio inputs */
+        input[type="checkbox"],
+        input[type="radio"] {
+          width: auto;
+          padding: 0;
+          margin-right: 0.5rem;
+          accent-color: #fff;
+          border: none;
+          background: none;
+          cursor: pointer;
+        }
+
+        /* Labels containing checkboxes or radios */
+        label:has(input[type="checkbox"]),
+        label:has(input[type="radio"]) {
+          display: inline-flex;
+          align-items: center;
+          cursor: pointer;
+          margin-bottom: 0.25rem;
+          margin-right: 1rem;
+          padding: 1.5rem 0.25rem 1.5rem 0;
+          border-radius: 1rem;
+          width: auto;
+        }
+
+        label:has(input[type="checkbox"]):focus-within,
+        label:has(input[type="radio"]):focus-within {
+          outline: 2px solid #767676;
+        }
         
         input, select, button {
           width: 100%;
@@ -128,51 +158,17 @@ class DrawingControls extends HTMLElement {
           transition: border-color 0.2s, box-shadow 0.2s;
         }
         
-        input[type="checkbox"] {
-          width: auto;
-          padding: 0;
-          margin-right: 0.5rem;
-          accent-color: #fff;
-          border: none;
-          background: none;
-          cursor: pointer;
-        }
-        
         input[type="color"] {
           height: 48px;
           cursor: pointer;
           border: 2px solid #333;
           background: #000;
         }
-        
-        label:has(input[type="checkbox"]) {
-          display: flex;
-          align-items: center;
-          cursor: pointer;
-        }
-
-        label:has(input[type="radio"]) {
-          display: flex;
-          align-items: center;
-          cursor: pointer;
-          margin-right: 1rem;
-          width: auto;
-        }
-
-        input[type="radio"] {
-          width: auto;
-          padding: 0;
-          margin-right: 0.5rem;
-          accent-color: #fff;
-          border: none;
-          background: none;
-          cursor: pointer;
-        }
 
         .mode-fieldset {
-          border: 1px solid #333;
-          border-radius: 4px;
-          padding: 0.75rem;
+          appearance: none;
+          border: 0px;
+          padding: 0;
           margin-bottom: 1rem;
         }
 
@@ -189,7 +185,7 @@ class DrawingControls extends HTMLElement {
           display: flex;
           gap: 1rem;
         }
-        
+         
         input:focus, select:focus {
           outline: none;
           border-color: #666;
