@@ -188,14 +188,23 @@ function generateParallelPaths(
   const spacingPerPath = totalWidth / Math.max(1, numPaths);
   
   for (let p = 0; p < numPaths; p++) {
-    // Use path-index-based randomness (deterministic per path)
-    const side = rng.forPoint(p, 0, 0) < 0.5 ? -1 : 1;
-    // Vary offset level non-paired: spread paths more irregularly
-    const irregularLevel = 1 + Math.floor(rng.forPoint(p, 0, 1) * (p + 3));
-    const distVariation = 0.2 + rng.forPoint(p, 0, 2) * 1.8; // 0.2..2.0
-    // Add path-specific random offset for more variation between strokes
-    const pathRandomOffset = (rng.forPoint(p, 0, 3) - 0.5) * spacingPerPath * 2;
-    const dist = spacingPerPath * irregularLevel * distVariation + pathRandomOffset;
+    // Use linear distribution centered around 0
+    // p goes from 0 to numPaths-1
+    // centeredP goes from -(N-1)/2 to +(N-1)/2
+    const centeredP = p - (numPaths - 1) / 2;
+    
+    // Base signed distance
+    const signedBaseDist = centeredP * spacingPerPath;
+    
+    // Add some randomness to the distance, but keep it constrained
+    // Variation is +/- 30% of the spacing per path to avoid overlapping too much
+    const randomVariation = (rng.forPoint(p, 0, 2) - 0.5) * 0.6 * spacingPerPath;
+    
+    const signedDist = signedBaseDist + randomVariation;
+    
+    // Determine side and absolute distance from the signed distance
+    const side = signedDist < 0 ? -1 : 1;
+    const dist = Math.abs(signedDist);
 
     // Path-local jitter config - scale by strokeRandomness (0-100)
     const randomnessFactor = strokeRandomness / 100; // 0.0 to 1.0
@@ -214,14 +223,19 @@ function generateParallelPaths(
       const {dx, dy, px, py} = smoothedDirs[i];
       
       // Get pressure for this point (default 0.5 = normal)
-      const pressure = pressureValues ? (pressureValues[i] ?? 0.5) : 0.5;
-      // Pressure modifies offset: high pressure = larger offset (paths spread wider)
-      // low pressure = smaller offset (paths bunch together)
-      // Use exponential curve: light touch stays very tight, heavy pressure expands to max
-      // pressure^2 gives a steeper curve at low end
-      const expPressure = pressure * pressure;
-      // Map to multiplier 0.02-2.0 (low pressure = very tight, high = wide)
-      const pressureMultiplier = 0.02 + expPressure * 1.98;
+      // If pressureValues is not provided, we assume constant spacing (multiplier 1.0)
+      let pressureMultiplier = 1.0;
+      
+      if (pressureValues) {
+        const pressure = pressureValues[i] ?? 0.5;
+        // Pressure modifies offset: high pressure = larger offset (paths spread wider)
+        // low pressure = smaller offset (paths bunch together)
+        // Use exponential curve: light touch stays very tight, heavy pressure expands to max
+        // pressure^2 gives a steeper curve at low end
+        const expPressure = pressure * pressure;
+        // Map to multiplier 0.02-2.0 (low pressure = very tight, high = wide)
+        pressureMultiplier = 0.02 + expPressure * 1.98;
+      }
       
       // Calculate curvature for dynamic offset
       // This prevents "wonky" inside turns by reducing offset radius on the inside
@@ -238,10 +252,11 @@ function generateParallelPaths(
         if (turnFactor > 0) {
           // Inside turn: reduce offset to prevent loops/sharp corners
           // The sharper the turn (larger cross), the more we pull it in
-          curvatureMod = Math.max(0.1, 1.0 - Math.abs(cross) * 4.0);
+          curvatureMod = Math.max(0.2, 1.0 - Math.abs(cross) * 2.0);
         } else {
-          // Outside turn: increase offset to exaggerate the curve
-          curvatureMod = 1.0 + Math.abs(cross) * 2.0;
+          // Outside turn: slightly reduce offset to keep it tighter
+          // This brings the outside lines in to maintain a condensed look on turns
+          curvatureMod = Math.max(0.7, 1.0 - Math.abs(cross) * 0.4);
         }
       }
 
