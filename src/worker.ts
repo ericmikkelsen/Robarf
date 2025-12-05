@@ -130,6 +130,7 @@ function generateParallelPaths(
   canvasWidth: number,
   canvasHeight: number,
   rng: SeededRNG,
+  strokeRandomness: number = 50,
   pressureValues?: number[]
 ): number[] {
   const result: number[] = [];
@@ -196,8 +197,10 @@ function generateParallelPaths(
     const pathRandomOffset = (rng.forPoint(p, 0, 3) - 0.5) * spacingPerPath * 2;
     const dist = spacingPerPath * irregularLevel * distVariation + pathRandomOffset;
 
-    // Path-local jitter config - increased for more variation
-    const jitterAmp = Math.min(8, gutter * 0.8 + strokeWidth * 0.5); // increased jitter amplitude
+    // Path-local jitter config - scale by strokeRandomness (0-100)
+    const randomnessFactor = strokeRandomness / 100; // 0.0 to 1.0
+    const baseJitter = gutter * 0.8 + strokeWidth * 0.5;
+    const jitterAmp = Math.min(8, baseJitter) * randomnessFactor * 2; // 0x to 2x range
     const tangentAmp = jitterAmp * 0.6; // tangential jitter
 
     // Build raw offset points first
@@ -266,6 +269,7 @@ function generateFlowPathsJS(
   numPaths: number,
   gutter: number,
   strokeWidth: number,
+  strokeRandomness: number = 50,
   pressureValues?: number[]
 ): number[] {
   // touch flowField to avoid unused parameter errors when WASM path doesn't need it
@@ -301,6 +305,7 @@ function generateFlowPathsJS(
     canvasWidth,
     canvasHeight,
     rng,
+    strokeRandomness,
     pressureValues
   );
 
@@ -363,7 +368,7 @@ self.addEventListener('message', async (event) => {
         break;
         
       case 'generateFlowPaths':
-        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathPoints: originalPath, gutter, strokeWidth, pressureValues: pressureData } = data;
+        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathPoints: originalPath, gutter, strokeWidth, strokeRandomness, pressureValues: pressureData } = data;
         let paths: number[][];
         
         // Use JS path when pressure data is provided (WASM doesn't support per-point pressure yet)
@@ -407,7 +412,7 @@ self.addEventListener('message', async (event) => {
               flatPaths = new Float32Array(arr);
             } else {
               console.warn('No __getFloat32Array or __getArray available; falling back to JS');
-              flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, pressureData));
+              flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, strokeRandomness || 50, pressureData));
             }
             if (wasmModule.exports.__pin && wasmModule.exports.__unpin) {
               // Unpin both input and output pointers after reading
@@ -416,7 +421,7 @@ self.addEventListener('message', async (event) => {
             }
           } else {
             console.warn('AssemblyScript loader helpers not available; falling back to JS');
-            flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, pressureData));
+            flatPaths = new Float32Array(generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, strokeRandomness || 50, pressureData));
           }
 
           // Convert flat array (with -1,-1 separators) to array of paths
@@ -436,7 +441,7 @@ self.addEventListener('message', async (event) => {
           const t1 = performance.now();
           if (!paths || paths.length === 0) {
             console.warn('[worker] WASM returned no paths; using JS fallback');
-            const flatFallback = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, pressureData);
+            const flatFallback = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, strokeRandomness || 50, pressureData);
             paths = [];
             currentPath = [];
             for (let i = 0; i < flatFallback.length; i += 2) {
@@ -454,7 +459,7 @@ self.addEventListener('message', async (event) => {
         } else {
           // Use JavaScript fallback
           const t0 = performance.now();
-          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, pressureData);
+          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, strokeRandomness || 50, pressureData);
           const t1 = performance.now();
           
           // Convert flat array (with -1,-1 separators) to array of paths

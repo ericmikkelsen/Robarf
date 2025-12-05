@@ -165,6 +165,7 @@ export class DrawingManager {
   private completedGroup: SVGGElement | null = null;
   private strokeWidth = 8;
   private flowStrokeColor = '#ff0000';
+  private gradientEndColor = '#0000ff';
   private colorRandomness = 80;
   private strokeRandomness = 80;
   private gradientMode = false;
@@ -719,6 +720,10 @@ export class DrawingManager {
     this.gradientMode = enabled;
   }
 
+  public setGradientEndColor(color: string) {
+    this.gradientEndColor = color;
+  }
+
   /**
    * Set the base gutter value (from UI slider).
    * This is the starting point that pressure modifies.
@@ -770,6 +775,10 @@ export class DrawingManager {
     return this.strokeWidth;
   }
 
+  public getStrokeRandomness(): number {
+    return this.strokeRandomness;
+  }
+
   public getStrokeGroups(): SVGGElement[] {
     return this.strokeGroups.slice();
   }
@@ -786,27 +795,36 @@ export class DrawingManager {
     
     // Prepare gradient colors if enabled (only when updating colors)
     let gradientColors: string[] | null = null;
+    let pathOrder: number[] | null = null;
+    
+    // Always calculate spatial order when in gradient mode (for consistent ordering)
+    if (this.gradientMode && paths.length > 0) {
+      // Sort paths by their average X position (left to right) for gradient mapping
+      const pathPositions = paths.map((pathPoints, index) => {
+        let sumX = 0;
+        for (let i = 0; i < pathPoints.length; i += 2) {
+          sumX += pathPoints[i];
+        }
+        const avgX = sumX / (pathPoints.length / 2);
+        return { index, avgX };
+      });
+      pathPositions.sort((a, b) => a.avgX - b.avgX);
+      
+      // Create a mapping: original path index -> gradient index (0 = leftmost, paths.length-1 = rightmost)
+      pathOrder = new Array(paths.length);
+      pathPositions.forEach((item, sortedIndex) => {
+        pathOrder![item.index] = sortedIndex;
+      });
+    }
+    
     if (this.gradientMode && shouldUpdateColors) {
-      const anchorsCount = 5;
-      const anchorColors: string[] = [];
-      // Anchor randomness scaled so 50% = what was 13%
-      const anchorRandomness = Math.min(255, this.colorRandomness * 1.7);
-      for (let i = 0; i < anchorsCount; i++) {
-        anchorColors.push(this.randomizeColor(this.flowStrokeColor, anchorRandomness));
-      }
-      // Create a sweep from one side to the other across all paths + human stroke
-      // Total colors = paths.length + 1 (to include human stroke in the gradient)
-      gradientColors = this.interpolateColors(anchorColors, paths.length + 1);
-      // Shuffle the gradient colors to break visual symmetry
-      for (let i = gradientColors.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [gradientColors[i], gradientColors[j]] = [gradientColors[j], gradientColors[i]];
-      }
+      // Interpolate between flowStrokeColor and gradientEndColor
+      gradientColors = this.interpolateColors([this.flowStrokeColor, this.gradientEndColor], paths.length + 1);
+      
       const human = group.querySelector('.human-stroke') as SVGPathElement | null;
       if (human) {
-        // Human stroke gets a random color from the palette
-        const humanIndex = Math.floor(Math.random() * gradientColors.length);
-        human.setAttribute('stroke', gradientColors[humanIndex]);
+        // Human stroke gets the first color in the gradient
+        human.setAttribute('stroke', gradientColors[0]);
       }
     }
     // Hide excess generated paths instead of removing them (prevents pop-in/out)
@@ -851,12 +869,16 @@ export class DrawingManager {
       let color: string;
       let randWidth: number;
       if (shouldUpdateColors) {
-        if (gradientColors) {
-          // Pick from shuffled gradient colors with additional per-path randomization
-          const baseColor = gradientColors[index % gradientColors.length];
-          // Scaled so 50% slider = what was 13%
-          const colorRandomnessImpact = this.colorRandomness * 0.85;
-          color = this.randomizeColor(baseColor, colorRandomnessImpact);
+        if (gradientColors && pathOrder) {
+          // Use the spatially sorted position (left to right) for gradient
+          const spatialIndex = pathOrder[index];
+          const gradientPosition = spatialIndex / Math.max(1, paths.length - 1);
+          const gradientIndex = Math.round(gradientPosition * (gradientColors.length - 1));
+          
+          const baseColor = gradientColors[gradientIndex];
+          // Randomness affects gradient visibility: 0% = clear gradient, 100% = heavily randomized (faint)
+          const randomnessImpact = (this.colorRandomness / 100) * 120; // 0..120 channel shift
+          color = this.randomizeColor(baseColor, randomnessImpact);
         } else {
           // Scaled so 50% slider = what was 13%
           const colorRandomnessImpact = this.colorRandomness * 1.25;
@@ -864,12 +886,10 @@ export class DrawingManager {
         }
         // Stroke width randomness for each path, balanced distribution
         const baseWidth = this.strokeWidth;
-        const randomness = this.strokeRandomness * 0.55;
-        // Use a wider range centered lower to get more variety including smaller widths
-        // Reduce overall width by ~1/3 (multiply by 0.67)
-        randWidth = randomness > 0
-          ? Math.max(1, Math.round(baseWidth * 0.67 * (0.25 + Math.random() * randomness * 0.04)))
-          : Math.round(baseWidth * 0.67);
+        const sr = Math.max(0, Math.min(100, this.strokeRandomness));
+        const span = 0.05 + (sr / 100) * 1.45; // 0.05..1.5 span around base
+        const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
+        randWidth = Math.max(1, Math.round(baseWidth * factor));
         
         // Apply color and width
         pathElement.setAttribute('stroke', color);
@@ -879,15 +899,23 @@ export class DrawingManager {
         const existingColor = pathElement.getAttribute('stroke');
         const existingWidthAttr = pathElement.getAttribute('stroke-width');
         if (!existingColor) {
-          // Map colorRandomness (0-100) to a bounded factor
-          const cr = Math.max(0, Math.min(100, this.colorRandomness));
-          if (this.gradientMode) {
-            // Generate a simple randomized color from base
-            const seedImpact = 4 + (cr / 100) * 17; // 4..21 channel shift
+          // Apply gradient even on first render if in gradient mode
+          if (this.gradientMode && gradientColors && pathOrder) {
+            // Use the spatially sorted position (left to right) for gradient
+            const spatialIndex = pathOrder[index];
+            const gradientPosition = spatialIndex / Math.max(1, paths.length - 1);
+            const gradientIndex = Math.round(gradientPosition * (gradientColors.length - 1));
+            
+            const baseColor = gradientColors[gradientIndex];
+            const randomnessImpact = (this.colorRandomness / 100) * 120;
+            color = this.randomizeColor(baseColor, randomnessImpact);
+          } else if (this.gradientMode) {
+            // Gradient mode but colors not yet generated - use base color
+            const seedImpact = 4 + (this.colorRandomness / 100) * 17;
             color = this.randomizeColor(this.flowStrokeColor, seedImpact);
           } else {
-            // Scaled so 50% = what was 13%
-            const seedImpact = 6 + (cr / 100) * 30; // 6..36 channel shift
+            // Non-gradient mode
+            const seedImpact = 6 + (this.colorRandomness / 100) * 30;
             color = this.randomizeColor(this.flowStrokeColor, seedImpact);
           }
           pathElement.setAttribute('stroke', color);
@@ -897,7 +925,7 @@ export class DrawingManager {
           // Map strokeRandomness (0-100) to bounded multiplicative range
           const sr = Math.max(0, Math.min(100, this.strokeRandomness));
           const baseWidth = this.strokeWidth;
-          const span = 0.1 + (sr / 100) * 0.4; // 0.1..0.5 span around base
+          const span = 0.05 + (sr / 100) * 1.45; // 0.05..1.5 span around base
           const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
           randWidth = Math.max(1, Math.round(baseWidth * factor));
           pathElement.setAttribute('stroke-width', String(randWidth));

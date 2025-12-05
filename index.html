@@ -21,8 +21,84 @@
       <main id="canvas-area">
         <canvas id="raster-canvas"></canvas>
         <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
-        <a href="#controls" class="controls-link">Controls ⚙️</a>
       </main>
+      <menu>
+        <li>
+          <button id="clear-canvas-btn">
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+              <defs>
+                <path id="a" fill="none" d="M15 43a20 20 0 0 1 6-28 20 20 0 0 1 28 6 20 20 0 0 1-6 28 20 20 0 0 1-28-6"/>
+              </defs>
+              <text fill="currentColor" font-family="'Nimbus Mono PS', 'Courier New', monospace" font-size="18">
+                <textPath href="#a">clear canvas</textPath>    
+              </text>
+              <path fill="none" stroke="currentColor" stroke-width="4" d="M23.514719 23.514719 40.485281 40.485281M23.514719 40.485281 40.485281 23.514719"/>
+            </svg>
+          </button>
+        </li>
+        <li>
+          <button 
+            id="small-brush-btn" 
+            data-selector="brush-preset"
+            data-name="small-brush"
+            data-float-paths="50"
+            data-gutter="1"
+            data-color-randomness="50"
+            data-stroke-randomness="50"
+            data-stroke-width="5"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+              <text fill="currentColor" font-size="18">
+                <textPath href="#a">small brush</textPath>    
+              </text>
+              <circle fill="currentColor" cx="32" cy="32" r="8"/>
+            </svg>
+          </button>
+        </li>
+        <li>
+          <button 
+            id="large-brush-btn" 
+            data-selector="brush-preset"
+            data-name="large-brush"
+            data-float-paths="50"
+            data-gutter="1"
+            data-color-randomness="50"
+            data-stroke-randomness="50"
+            data-stroke-width="5"
+            data-default="true"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+              <text fill="currentColor" font-size="18">
+                <textPath href="#a">
+                  large brush
+                </textPath>    
+              </text>
+              <circle fill="currentColor" cx="32" cy="32" r="12"/>
+            </svg>
+          </button>
+        </li>
+        <li>
+          <label for="brush-color-input" id="brush-color-btn">
+            <input type="color" id="brush-color-input" class="visually-hidden" value="#ff0000">
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+              <text fill="currentColor" font-size="18">
+                <textPath href="#a">brush color</textPath>    
+              </text>
+              <circle fill="red" cx="32" cy="32" r="12" stroke="currentColor" stroke-width="1"/>
+            </svg>
+          </label>
+        </li>
+        <li>
+          <a href="#controls">
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+              <text fill="currentColor" font-size="18">
+                <textPath href="#a">controls</textPath>    
+              </text>
+              <path class="icon" fill="currentColor" d="m31.4 20-.7 1.8v.4l.1 1.3-2 .5-.5-1.2-.2-.3-1.5-1.2-1.2.6.3 2 .2.3.8 1-1.5 1.5-1-.8-.4-.2-1.9-.3-.6 1.2 1.2 1.5.3.2 1.2.5-.5 2-1.3-.2h-.4l-1.8.8v1.2l1.8.7h.4l1.3-.1.5 2-1.2.5-.3.2-1.2 1.5.6 1.2 2-.3.3-.2 1-.8 1.5 1.5-.8 1-.2.4-.3 1.9 1.2.6 1.5-1.2.2-.3.5-1.2 2 .5-.2 1.3v.4l.8 1.8h1.2l.7-1.8v-.4l-.1-1.3 2-.5.5 1.2.2.3 1.5 1.2 1.2-.6-.3-2-.2-.3-.8-1 1.5-1.5 1 .8.4.2 1.9.3.6-1.2-1.2-1.5-.3-.2-1.2-.5.5-2 1.3.2h.4l1.8-.8v-1.2l-1.8-.7h-.4l-1.3.1-.5-2 1.2-.5.3-.2 1.2-1.5-.6-1.2-2 .3-.3.2-1 .8-1.5-1.5.8-1 .2-.4.3-1.9-1.2-.6-1.5 1.2-.2.3-.5 1.2-2-.5.2-1.3v-.4l-.8-1.8Zm.6 9.3a2.7 2.7 0 0 1 2.7 2.7 2.7 2.7 0 0 1-2.7 2.7 2.7 2.7 0 0 1-2.7-2.7 2.7 2.7 0 0 1 2.7-2.7"/>
+            </svg>
+          </a>
+        </li>
+      </menu>
       <aside>
         <div class="panel" id="controls">
           <drawing-controls></drawing-controls>

@@ -49,7 +49,7 @@ body {
 
 main {
   position: relative;
-  height: 100vh;
+  height: calc(100dvh - 5rem);
 }
 
 #canvas-area {
@@ -66,7 +66,7 @@ main {
   pointer-events: none;
 }
 
-svg { 
+#canvas { 
   position: absolute;
   top: 0;
   left: 0;
@@ -195,4 +195,49 @@ button:hover {
   stroke-linecap: round; 
   stroke-linejoin: round; 
   transition: stroke 0.25s linear, stroke-width 0.25s linear;
+}
+
+menu {
+  background-color: black;
+  display: block;
+  margin:0;
+  padding: 0;
+  display: flex;
+  gap: 2.5%;
+  align-items: baseline;
+  list-style: none;
+}
+menu li {
+  flex: 1;
+  text-align: center;
+}
+menu :is( button, a, label ) {
+  appearance: none;
+  background: none;
+  color: #fff;
+  border: none;
+  display: block;
+  width: 100%;
+  text-decoration: none;
+  padding: .5rem 0;
+  cursor: pointer;
+}
+menu svg {
+  display: block;
+  height: 4rem;
+  width: 4rem;
+  font-family: 'Courier New', Courier, monospace;
+  margin: 0 auto;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }

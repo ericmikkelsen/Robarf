@@ -27,6 +27,9 @@ class RobarfApp {
         case 'gradient-colors-toggle':
           this.drawingManager.setGradientMode(detail.enabled);
           break;
+        case 'gradient-end-color-change':
+          this.drawingManager.setGradientEndColor(detail.color);
+          break;
         case 'toggle-grid':
           this.drawingManager.setShowGrid(!!detail.show);
           break;
@@ -86,6 +89,11 @@ class RobarfApp {
   private async initialize() {
     try {
       await this.workerManager.initialize();
+      // Apply default brush preset on startup
+      const defaultPreset = document.querySelector('[data-selector="brush-preset"][data-default="true"]');
+      if (defaultPreset) {
+        (defaultPreset as HTMLElement).click();
+      }
       this.updateStatus('Ready to draw. Start by drawing a path on the canvas.');
     } catch (error) {
       console.warn('Worker initialization failed, using fallback:', error);
@@ -107,6 +115,7 @@ class RobarfApp {
     this.controls.addEventListener('color-randomness-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
     this.controls.addEventListener('stroke-randomness-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
     this.controls.addEventListener('gradient-colors-toggle', (e: Event) => this.handleControlEvent(e as CustomEvent));
+    this.controls.addEventListener('gradient-end-color-change', (e: Event) => this.handleControlEvent(e as CustomEvent));
     this.controls.addEventListener('generate-flow-field', (e: Event) => this.handleGenerateFlowField(e as CustomEvent));
     this.controls.addEventListener('clear-canvas', () => this.handleClearCanvas());
     this.controls.addEventListener('export-svg', () => this.handleExportSvg());
@@ -129,6 +138,88 @@ class RobarfApp {
       canvas.addEventListener('touchstart', (e: TouchEvent) => this.handleTouchRadius(e), { passive: true });
       canvas.addEventListener('touchmove', (e: TouchEvent) => this.handleTouchRadius(e), { passive: true });
     }
+
+    // Menu button events
+    const clearCanvasBtn = document.getElementById('clear-canvas-btn');
+    const brushColorInput = document.getElementById('brush-color-input') as HTMLInputElement;
+    
+    // Brush preset buttons
+    const brushPresets = document.querySelectorAll('[data-selector="brush-preset"]');
+    brushPresets.forEach(preset => {
+      preset.addEventListener('click', () => {
+        const element = preset as HTMLElement;
+        const numPaths = parseInt(element.dataset.floatPaths || '20');
+        const gutter = parseInt(element.dataset.gutter || '0');
+        const strokeWidth = parseInt(element.dataset.strokeWidth || '5');
+        const colorRandomness = parseInt(element.dataset.colorRandomness || '50');
+        const strokeRandomness = parseInt(element.dataset.strokeRandomness || '50');
+        
+        // Update controls via shadow root
+        const shadowRoot = (this.controls as any).shadowRoot;
+        if (shadowRoot) {
+          // Update stroke width
+          const strokeWidthInput = shadowRoot.getElementById('stroke-width') as HTMLInputElement;
+          const strokeWidthValue = shadowRoot.getElementById('stroke-width-value');
+          if (strokeWidthInput && strokeWidthValue) {
+            strokeWidthInput.value = strokeWidth.toString();
+            strokeWidthValue.textContent = `${strokeWidth}px`;
+            this.drawingManager.setStrokeWidth(strokeWidth);
+          }
+          
+          // Update num paths
+          const numPathsInput = shadowRoot.getElementById('num-paths') as HTMLInputElement;
+          const numPathsValue = shadowRoot.getElementById('num-paths-value');
+          if (numPathsInput && numPathsValue) {
+            numPathsInput.value = numPaths.toString();
+            numPathsValue.textContent = `${numPaths} paths`;
+          }
+          
+          // Update gutter
+          const gutterInput = shadowRoot.getElementById('gutter') as HTMLInputElement;
+          const gutterValue = shadowRoot.getElementById('gutter-value');
+          if (gutterInput && gutterValue) {
+            gutterInput.value = gutter.toString();
+            gutterValue.textContent = `${gutter}px`;
+          }
+          
+          // Update color randomness
+          const colorRandomnessInput = shadowRoot.getElementById('color-randomness') as HTMLInputElement;
+          const colorRandomnessValue = shadowRoot.getElementById('color-randomness-value');
+          if (colorRandomnessInput && colorRandomnessValue) {
+            colorRandomnessInput.value = colorRandomness.toString();
+            colorRandomnessValue.textContent = `${colorRandomness}%`;
+            this.drawingManager.setColorRandomness(colorRandomness);
+          }
+          
+          // Update stroke randomness
+          const strokeRandomnessInput = shadowRoot.getElementById('stroke-randomness') as HTMLInputElement;
+          const strokeRandomnessValue = shadowRoot.getElementById('stroke-randomness-value');
+          if (strokeRandomnessInput && strokeRandomnessValue) {
+            strokeRandomnessInput.value = strokeRandomness.toString();
+            strokeRandomnessValue.textContent = `${strokeRandomness}%`;
+            this.drawingManager.setStrokeRandomness(strokeRandomness);
+          }
+          
+          // Dispatch flow field settings update
+          this.flowFieldSettings = { numPaths, gutter, baseGutter: gutter };
+          this.drawingManager.setBaseGutter(gutter);
+        }
+      });
+    });
+    
+    clearCanvasBtn?.addEventListener('click', () => {
+      this.handleClearCanvas();
+    });
+
+    brushColorInput?.addEventListener('change', (e) => {
+      const newColor = (e.target as HTMLInputElement).value;
+      this.drawingManager.setFlowStrokeColor(newColor);
+      // Update the SVG circle fill
+      const svgCircle = brushColorInput?.parentElement?.querySelector('circle') as SVGCircleElement;
+      if (svgCircle) {
+        svgCircle.setAttribute('fill', newColor);
+      }
+    });
   }
 
   private handleStrokeCompleted(event: CustomEvent) {
@@ -288,7 +379,7 @@ class RobarfApp {
         pathPoints,
         this.flowFieldSettings.gutter,
         this.drawingManager.getStrokeWidth(),
-        this.drawingManager.strokeRandomness, // Pass randomness to worker
+        this.drawingManager.getStrokeRandomness(), // Pass randomness to worker
         this.pressureGutterEnabled ? pressureValues : undefined // Pass pressure if enabled
       );
 
@@ -298,8 +389,8 @@ class RobarfApp {
       const strokeGroups = this.drawingManager.getStrokeGroups();
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
-        // Update colors on first frame (1) or every 25 frames during live generation
-        const shouldUpdateColors = this.liveGenerationFrameCount === 1 || this.liveGenerationFrameCount % 12 === 0;
+        // For each new stroke's generated paths, always apply colors
+        const shouldUpdateColors = true;
         this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {

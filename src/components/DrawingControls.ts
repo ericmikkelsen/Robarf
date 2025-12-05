@@ -10,18 +10,23 @@ class DrawingControls extends HTMLElement {
     this.setupEventListeners();
     this.initializeColors();
     this.setupPressureControl();
-    // Default to Huge preset and gradient enabled
-    const hugeOption = this.shadowRoot?.querySelector('.preset-option[data-preset="huge"]') as HTMLElement | null;
-    if (hugeOption) {
-      this.applyPreset('huge');
-    }
+    // Gradient enabled by default
     const gradientColors = this.shadowRoot?.getElementById('gradient-colors') as HTMLInputElement | null;
+    const gradientEndColor = this.shadowRoot?.getElementById('gradient-end-color') as HTMLInputElement | null;
     if (gradientColors) {
       // Defer initial dispatches to ensure listeners are bound in main
       setTimeout(() => {
         this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
           detail: { enabled: true }
         }));
+        // Dispatch gradient end color
+        if (gradientEndColor) {
+          this.dispatchEvent(new CustomEvent('gradient-end-color-change', {
+            bubbles: true,
+            composed: true,
+            detail: { color: gradientEndColor.value }
+          }));
+        }
         // Also re-dispatch current stroke width and flow field settings
         const strokeWidth = this.shadowRoot?.getElementById('stroke-width') as HTMLInputElement | null;
         if (strokeWidth) {
@@ -228,43 +233,6 @@ class DrawingControls extends HTMLElement {
           text-align: right;
         }
         
-        .preset-group {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 0.5rem;
-          margin: 1rem 0;
-        }
-        
-        .preset-option {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 1rem .25rem;
-          border: 1px solid #ddd;
-          border-radius: 4px;
-          cursor: pointer;
-          font-size: 0.85rem;
-          transition: all 0.2s;
-        }
-        
-        .preset-option input[type="radio"] {
-          display: none;
-        }
-        
-        .preset-option:hover {
-          background: #f0f0f0;
-        }
-        
-        .preset-option input[type="radio"]:checked + label {
-          font-weight: 600;
-        }
-        
-        .preset-option.active {
-          background: #007acc;
-          color: white;
-          border-color: #007acc;
-        }
-        
         .status {
           font-size: 0.75rem;
           color: #666;
@@ -275,31 +243,10 @@ class DrawingControls extends HTMLElement {
         }
       </style>
       
-      <div class="button-group" style="grid-template-columns: 1fr 1fr 1fr 1fr 1fr;">
+      <div class="button-group" style="grid-template-columns: 1fr 1fr 1fr;">
         <input type="color" id="background-color" value="#2C1376" title="Background Color">
-        <input type="color" id="flow-stroke-color" value="#ff0000" title="Stroke Color">
         <a id="export-svg" href="#" class="button">Export</a>
         <a id="save-png" href="#" class="button">Save PNG</a>
-        <button id="clear-canvas" type="button">Clear</button>
-      </div>
-      
-      <div class="preset-group">
-        <label class="preset-option" data-preset="small">
-          <input type="radio" name="preset" value="small">
-          Small
-        </label>
-        <label class="preset-option" data-preset="medium">
-          <input type="radio" name="preset" value="medium">
-          Medium
-        </label>
-        <label class="preset-option" data-preset="large">
-          <input type="radio" name="preset" value="large">
-          Large
-        </label>
-        <label class="preset-option active" data-preset="huge">
-          <input type="radio" name="preset" value="huge" checked>
-          Huge
-        </label>
       </div>
       
       <div class="control-group">
@@ -315,19 +262,23 @@ class DrawingControls extends HTMLElement {
             Use gradient colors
           </label>
         </div>
+        <div class="form-field">
+          <label for="gradient-end-color">Gradient End Color</label>
+          <input type="color" id="gradient-end-color" value="#0000ff">
+        </div>
       </div>
       
       <div class="control-group">
         <h3>Paths</h3>
         <div class="form-field">
           <label for="num-paths">Flow Paths</label>
-          <input type="range" id="num-paths" class="range-input" min="2" max="100" value="6">
-          <div class="range-value" id="num-paths-value">6 paths</div>
+          <input type="range" id="num-paths" class="range-input" min="2" max="100" value="20">
+          <div class="range-value" id="num-paths-value">20 paths</div>
         </div>
         <div class="form-field">
           <label for="gutter">Gutter (px)</label>
-          <input type="range" id="gutter" class="range-input" min="1" max="30" step="1" value="6">
-          <div class="range-value" id="gutter-value">6px</div>
+          <input type="range" id="gutter" class="range-input" min="0" max="30" step="1" value="0">
+          <div class="range-value" id="gutter-value">0px</div>
         </div>
         <div id="pressure-control-container" class="form-field" style="display: none;">
           <label for="pressure-gutter">
@@ -341,8 +292,8 @@ class DrawingControls extends HTMLElement {
         <h3>Stroke</h3>
         <div class="form-field">
           <label for="stroke-width">Stroke Width</label>
-          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="8">
-          <div class="range-value" id="stroke-width-value">8px</div>
+          <input type="range" id="stroke-width" class="range-input" min="1" max="150" value="5">
+          <div class="range-value" id="stroke-width-value">5px</div>
         </div>
         <div class="form-field">
           <label for="stroke-randomness">Stroke Randomness</label>
@@ -368,9 +319,9 @@ class DrawingControls extends HTMLElement {
       });
     };
 
-    bindRangeInput('stroke-width', 'stroke-width-value', 'stroke-width-change', v => parseInt(v), () => this.checkPresetMatch());
-    bindRangeInput('num-paths', 'num-paths-value', 'generate-flow-field', v => parseInt(v) + ' paths', () => { this.dispatchFlowFieldSettingsUpdate(); this.checkPresetMatch(); });
-    bindRangeInput('gutter', 'gutter-value', 'generate-flow-field', v => v + 'px', () => { this.dispatchFlowFieldSettingsUpdate(); this.checkPresetMatch(); });
+    bindRangeInput('stroke-width', 'stroke-width-value', 'stroke-width-change', v => parseInt(v));
+    bindRangeInput('num-paths', 'num-paths-value', 'generate-flow-field', v => parseInt(v) + ' paths', () => { this.dispatchFlowFieldSettingsUpdate(); });
+    bindRangeInput('gutter', 'gutter-value', 'generate-flow-field', v => v + 'px', () => { this.dispatchFlowFieldSettingsUpdate(); });
     bindRangeInput('color-randomness', 'color-randomness-value', 'color-randomness-change', v => parseInt(v), undefined);
     // Display percent sign only in label
     const colorRandomness = this.shadowRoot.getElementById('color-randomness') as HTMLInputElement;
@@ -384,6 +335,22 @@ class DrawingControls extends HTMLElement {
     gradientColors?.addEventListener('change', () => {
       this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
         detail: { enabled: !!gradientColors.checked }
+      }));
+    });
+
+    const gradientEndColor = this.shadowRoot.getElementById('gradient-end-color') as HTMLInputElement;
+    gradientEndColor?.addEventListener('change', () => {
+      this.dispatchEvent(new CustomEvent('gradient-end-color-change', {
+        bubbles: true,
+        composed: true,
+        detail: { color: gradientEndColor.value }
+      }));
+    });
+    gradientEndColor?.addEventListener('input', () => {
+      this.dispatchEvent(new CustomEvent('gradient-end-color-change', {
+        bubbles: true,
+        composed: true,
+        detail: { color: gradientEndColor.value }
       }));
     });
 
@@ -455,22 +422,9 @@ class DrawingControls extends HTMLElement {
         }));
       });
     }
-
-    // Preset buttons
-    const presetOptions = this.shadowRoot.querySelectorAll('.preset-option');
-    presetOptions.forEach(option => {
-      option.addEventListener('click', () => {
-        const preset = (option as HTMLElement).dataset.preset;
-        this.applyPreset(preset || 'medium');
-        
-        // Update active state
-        presetOptions.forEach(opt => opt.classList.remove('active'));
-        option.classList.add('active');
-      });
-    });
   }
 
-  private applyPreset(preset: string) {
+  public applyPreset(preset: string) {
     const presets = {
       small: { strokeWidth: 3, numPaths: 8, gutter: 0 },
       medium: { strokeWidth: 4, numPaths: 14, gutter: 0 },
@@ -553,46 +507,6 @@ class DrawingControls extends HTMLElement {
       const url = URL.createObjectURL(pngBlob);
       exportLink.href = url;
       exportLink.download = 'drawing.png';
-    }
-  }
-
-  private checkPresetMatch() {
-    const strokeWidth = this.shadowRoot?.getElementById('stroke-width') as HTMLInputElement;
-    const numPaths = this.shadowRoot?.getElementById('num-paths') as HTMLInputElement;
-    const gutter = this.shadowRoot?.getElementById('gutter') as HTMLInputElement;
-
-    if (!strokeWidth || !numPaths || !gutter) return;
-
-    const currentValues = {
-      strokeWidth: parseInt(strokeWidth.value),
-      numPaths: parseInt(numPaths.value),
-      gutter: parseInt(gutter.value)
-    };
-
-    const presets = {
-      small: { strokeWidth: 3, numPaths: 8, gutter: 0 },
-      medium: { strokeWidth: 4, numPaths: 14, gutter: 0 },
-      large: { strokeWidth: 5, numPaths: 20, gutter: 0 },
-      huge: { strokeWidth: 6, numPaths: 25, gutter: 0 }
-    };
-
-    // Check if current values match any preset
-    let matchesPreset = false;
-    for (const presetValues of Object.values(presets)) {
-      if (
-        currentValues.strokeWidth === presetValues.strokeWidth &&
-        currentValues.numPaths === presetValues.numPaths &&
-        currentValues.gutter === presetValues.gutter
-      ) {
-        matchesPreset = true;
-        break;
-      }
-    }
-
-    // If no match, deselect all presets
-    if (!matchesPreset) {
-      const presetOptions = this.shadowRoot?.querySelectorAll('.preset-option');
-      presetOptions?.forEach(opt => opt.classList.remove('active'));
     }
   }
 }
