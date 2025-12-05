@@ -105,6 +105,15 @@ class DrawingControls extends HTMLElement {
           font-family: inherit;
           background: #000;
           color: #fff;
+          
+          /* Range Slider Variables */
+          --thumb-color: #000;
+          --thumb-border-color: #fff;
+          --track-color: #fff;
+          --thumb-height: 3rem;
+          --thumb-width: 3rem;
+          --track-height: 0.5rem;
+          --thumb-margin-top: calc((var(--track-height) / 2) - (var(--thumb-height) / 2));
         }
         
         .control-group {
@@ -217,37 +226,66 @@ class DrawingControls extends HTMLElement {
         }
         
         .range-input {
-          margin-bottom: 0.25rem;
-          height: 32px;
+          -webkit-appearance: none;
+          appearance: none;
+          background: transparent;
           cursor: pointer;
-          box-sizing: border-box;
-          background: #1a1a1a;
+          width: 100%;
+          margin: 1.5rem 0;
+          height: auto; /* Allow height to be determined by content */
+          padding: 0; /* Remove padding from input reset */
+          border: none; /* Remove border from input reset */
         }
         
-        .range-input::-webkit-slider-thumb {
-          width: 44px;
-          height: 44px;
-          cursor: pointer;
-          background: #fff;
-          border: none;
+        /* Focus Styles */
+        .range-input:focus {
+          outline: none;
         }
-        
-        .range-input::-moz-range-thumb {
-          width: 44px;
-          height: 44px;
-          cursor: pointer;
-          background: #fff;
-          border: none;
-        }
-        
+
+        /* Track Styles */
         .range-input::-webkit-slider-runnable-track {
-          background: #333;
-          height: 4px;
+          background: var(--track-color);
+          height: var(--track-height);
+          border-radius: 0.5rem;
         }
         
         .range-input::-moz-range-track {
-          background: #333;
-          height: 4px;
+          background: var(--track-color);
+          height: var(--track-height);
+          border-radius: 0.5rem;
+        }
+
+        /* Thumb Styles */
+        .range-input::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          appearance: none;
+          margin-top: var(--thumb-margin-top);
+          background-color: var(--thumb-color);
+          height: var(--thumb-height);
+          width: var(--thumb-width);
+          border: 1px solid var(--thumb-border-color);
+          border-radius: 100rem; /* Optional: rounded corners for thumb */
+        }
+        
+        .range-input::-moz-range-thumb {
+          border: none;
+          border-radius: 0;
+          background-color: var(--thumb-color);
+          height: var(--thumb-height);
+          width: var(--thumb-width);
+          border: 1px solid var(--thumb-border-color);
+          border-radius: 0.25rem; /* Optional: rounded corners for thumb */
+        }
+
+        /* Focus Styles for Thumb */
+        .range-input:focus::-webkit-slider-thumb {
+          outline: 2px solid #767676;
+          outline-offset: 0.125rem;
+        }
+
+        .range-input:focus::-moz-range-thumb {
+          outline: .25rem solid #767676;
+          outline-offset: 0.25rem;
         }
         
         .range-value {
