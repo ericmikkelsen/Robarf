@@ -163,6 +163,7 @@ class DrawingControls extends HTMLElement {
           cursor: pointer;
           border: 2px solid #333;
           background: #000;
+          padding: 0;
         }
 
         .mode-fieldset {
@@ -319,10 +320,12 @@ class DrawingControls extends HTMLElement {
         }
       </style>
       
-      <div class="button-group" style="grid-template-columns: 1fr 1fr 1fr;">
-        <input type="color" id="background-color" value="#2C1376" title="Background Color">
-        <a id="export-svg" href="#" class="button">Export</a>
-        <a id="save-png" href="#" class="button">Save PNG</a>
+      <div class="control-group">
+        <h3>Canvas</h3>
+        <div class="button-group" style="grid-template-columns: 1fr 1fr;">
+          <input type="color" id="background-color" value="#2C1376" title="Background Color">
+          <input type="color" id="gradient-end-color" value="#0000ff" title="Gradient End Color">
+        </div>
       </div>
       
       <div class="control-group">
@@ -337,10 +340,6 @@ class DrawingControls extends HTMLElement {
             <input type="checkbox" id="gradient-colors" checked />
             Use gradient colors
           </label>
-        </div>
-        <div class="form-field">
-          <label for="gradient-end-color">Gradient End Color</label>
-          <input type="color" id="gradient-end-color" value="#0000ff">
         </div>
       </div>
       
@@ -384,6 +383,11 @@ class DrawingControls extends HTMLElement {
           <input type="range" id="stroke-randomness" class="range-input" min="0" max="100" value="50">
           <div class="range-value" id="stroke-randomness-value">50%</div>
         </div>
+      </div>
+      
+      <div class="button-group" style="grid-template-columns: 1fr 1fr;">
+        <a id="export-svg" href="#" class="button">Export SVG</a>
+        <a id="save-png" href="#" class="button">Save PNG</a>
       </div>
     `;
   }
