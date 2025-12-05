@@ -844,7 +844,9 @@ export class DrawingManager {
       const baseWidth = this.strokeWidth;
       const sr = Math.max(0, Math.min(100, this.strokeRandomness));
       const span = 0.05 + (sr / 100) * 1.45; // 0.05..1.5 span around base
-      const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
+      // Use path index for additional entropy to ensure varied widths across all paths
+      const seed = (Math.sin(i * 12.9898) + 1) / 2; // Deterministic but varied per index
+      const factor = 1 + (seed - 0.5) * 2 * span; // (1-span)..(1+span)
       const randWidth = Math.max(1, Math.round(baseWidth * factor));
       path.setAttribute('stroke-width', String(randWidth));
       
@@ -887,9 +889,19 @@ export class DrawingManager {
         }
       }
       pathElement.setAttribute('d', pathData);
-      // For each path, update color and width only on color update frames
+      
+      // Set width with randomness - combine index and timestamp for variation
+      const baseWidth = this.strokeWidth;
+      const sr = Math.max(0, Math.min(100, this.strokeRandomness));
+      const span = 0.05 + (sr / 100) * 1.45;
+      // Use index and timestamp for pseudo-random but varied widths
+      const seed = (Math.sin(index * 12.9898 + Date.now() * 0.001) + 1) / 2;
+      const factor = 1 + (seed - 0.5) * 2 * span;
+      const randWidth = Math.max(1, Math.round(baseWidth * factor));
+      pathElement.setAttribute('stroke-width', String(randWidth));
+      
+      // For each path, update color only on color update frames
       let color: string;
-      let randWidth: number;
       if (shouldUpdateColors) {
         if (gradientColors && pathOrder) {
           // Use the spatially sorted position (left to right) for gradient
@@ -909,21 +921,9 @@ export class DrawingManager {
         
         // Apply color
         pathElement.setAttribute('stroke', color);
-        
-        // Stroke width randomness - only set if not already set (preserve initial randomization)
-        const existingWidthAttr = pathElement.getAttribute('stroke-width');
-        if (!existingWidthAttr) {
-          const baseWidth = this.strokeWidth;
-          const sr = Math.max(0, Math.min(100, this.strokeRandomness));
-          const span = 0.05 + (sr / 100) * 1.45; // 0.05..1.5 span around base
-          const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
-          randWidth = Math.max(1, Math.round(baseWidth * factor));
-          pathElement.setAttribute('stroke-width', String(randWidth));
-        }
       } else {
-        // On non-update frames, only set attributes if they're missing (first render)
+        // On non-update frames, only set color if missing (first render)
         const existingColor = pathElement.getAttribute('stroke');
-        const existingWidthAttr = pathElement.getAttribute('stroke-width');
         if (!existingColor) {
           // Apply gradient even on first render if in gradient mode
           if (this.gradientMode && gradientColors && pathOrder) {
@@ -945,16 +945,6 @@ export class DrawingManager {
             color = this.randomizeColor(this.flowStrokeColor, seedImpact);
           }
           pathElement.setAttribute('stroke', color);
-        }
-
-        if (!existingWidthAttr) {
-          // Map strokeRandomness (0-100) to bounded multiplicative range
-          const sr = Math.max(0, Math.min(100, this.strokeRandomness));
-          const baseWidth = this.strokeWidth;
-          const span = 0.05 + (sr / 100) * 1.45; // 0.05..1.5 span around base
-          const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
-          randWidth = Math.max(1, Math.round(baseWidth * factor));
-          pathElement.setAttribute('stroke-width', String(randWidth));
         }
       }
     });
