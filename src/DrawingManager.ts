@@ -894,8 +894,14 @@ export class DrawingManager {
       const baseWidth = this.strokeWidth;
       const sr = Math.max(0, Math.min(100, this.strokeRandomness));
       const span = 0.05 + (sr / 100) * 1.45;
-      // Use index and timestamp for pseudo-random but varied widths
-      const seed = (Math.sin(index * 12.9898 + Date.now() * 0.001) + 1) / 2;
+      // Vary the speed of change per path so they don't all pulse in unison
+      // Speed varies based on index to create polyrhythmic movement
+      const speed = 0.002 + (index % 7) * 0.0008;
+      
+      // Use a large multiplier for index to de-correlate neighbors (pseudo-random phase)
+      // This prevents wave-like patterns and ensures each path pulses independently
+      const phase = index * 5392.12 + Date.now() * speed;
+      const seed = (Math.sin(phase) + 1) / 2;
       const factor = 1 + (seed - 0.5) * 2 * span;
       const randWidth = Math.max(1, Math.round(baseWidth * factor));
       pathElement.setAttribute('stroke-width', String(randWidth));
