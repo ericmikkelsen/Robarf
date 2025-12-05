@@ -229,28 +229,31 @@ function generateParallelPaths(
   const spacingPerPath = totalWidth / Math.max(1, numPaths);
   
   for (let p = 0; p < numPaths; p++) {
-    // Use linear distribution centered around 0
-    // p goes from 0 to numPaths-1
-    // centeredP goes from -(N-1)/2 to +(N-1)/2
-    const centeredP = p - (numPaths - 1) / 2;
+    let side: number, dist: number;
     
-    // Base signed distance
-    const signedBaseDist = centeredP * spacingPerPath;
-    
-    // Add some randomness to the distance, but keep it constrained
-    // Variation is +/- 30% of the spacing per path to avoid overlapping too much
-    const randomVariation = (rng.forPoint(p, 0, 2) - 0.5) * 0.6 * spacingPerPath;
-    
-    const signedDist = signedBaseDist + randomVariation;
-    
-    // Determine side and absolute distance from the signed distance
-    const side = signedDist < 0 ? -1 : 1;
-    const dist = Math.abs(signedDist);
+    if (pathMode === 'train') {
+      // Train mode: evenly spaced parallel lines like a rake
+      // Each path is at a fixed offset from center, no randomness in spacing
+      const centeredP = p - (numPaths - 1) / 2;
+      const signedDist = centeredP * spacingPerPath;
+      side = signedDist < 0 ? -1 : 1;
+      dist = Math.abs(signedDist);
+    } else {
+      // Ribbon mode: use linear signed distribution with some randomness for organic flow
+      const centeredP = p - (numPaths - 1) / 2;
+      const signedBaseDist = centeredP * spacingPerPath;
+      const randomVariation = (rng.forPoint(p, 0, 2) - 0.5) * 0.6 * spacingPerPath;
+      const signedDist = signedBaseDist + randomVariation;
+      side = signedDist < 0 ? -1 : 1;
+      dist = Math.abs(signedDist);
+    }
 
     // Path-local jitter config - scale by strokeRandomness (0-100)
+    // Train mode: no jitter for mechanical rake-like behavior
+    // Ribbon mode: full jitter for organic flow
     const randomnessFactor = strokeRandomness / 100; // 0.0 to 1.0
     const baseJitter = gutter * 0.8 + strokeWidth * 0.5;
-    const jitterAmp = Math.min(8, baseJitter) * randomnessFactor * 2; // 0x to 2x range
+    const jitterAmp = pathMode === 'train' ? 0 : Math.min(8, baseJitter) * randomnessFactor * 2; // 0x to 2x range
     const tangentAmp = jitterAmp * 0.6; // tangential jitter
 
     // Build raw offset points first
