@@ -150,6 +150,45 @@ class DrawingControls extends HTMLElement {
           align-items: center;
           cursor: pointer;
         }
+
+        label:has(input[type="radio"]) {
+          display: flex;
+          align-items: center;
+          cursor: pointer;
+          margin-right: 1rem;
+          width: auto;
+        }
+
+        input[type="radio"] {
+          width: auto;
+          padding: 0;
+          margin-right: 0.5rem;
+          accent-color: #fff;
+          border: none;
+          background: none;
+          cursor: pointer;
+        }
+
+        .mode-fieldset {
+          border: 1px solid #333;
+          border-radius: 4px;
+          padding: 0.75rem;
+          margin-bottom: 1rem;
+        }
+
+        .mode-fieldset legend {
+          padding: 0 0.5rem;
+          font-size: 0.85rem;
+          font-weight: 600;
+          color: #ccc;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+        }
+
+        .radio-group {
+          display: flex;
+          gap: 1rem;
+        }
         
         input:focus, select:focus {
           outline: none;
@@ -321,13 +360,19 @@ class DrawingControls extends HTMLElement {
           <input type="range" id="gutter" class="range-input" min="0" max="30" step="1" value="0">
           <div class="range-value" id="gutter-value">0px</div>
         </div>
-        <div class="form-field">
-          <label for="path-mode">Path Mode</label>
-          <select id="path-mode" style="width: 100%; padding: 4px; background: #333; color: white; border: 1px solid #555; border-radius: 4px;">
-            <option value="ribbon">Ribbon</option>
-            <option value="train">Train</option>
-          </select>
-        </div>
+        <fieldset id="path-mode" class="mode-fieldset">
+          <legend>Paint Mode</legend>
+          <div class="radio-group">
+            <label>
+              <input type="radio" name="path-mode" value="ribbon" checked />
+              Ribbon
+            </label>
+            <label>
+              <input type="radio" name="path-mode" value="train" />
+              Train
+            </label>
+          </div>
+        </fieldset>
 
       </div>
       
@@ -366,9 +411,11 @@ class DrawingControls extends HTMLElement {
     bindRangeInput('num-paths', 'num-paths-value', 'generate-flow-field', v => parseInt(v) + ' paths', () => { this.dispatchFlowFieldSettingsUpdate(); });
     bindRangeInput('gutter', 'gutter-value', 'generate-flow-field', v => v + 'px', () => { this.dispatchFlowFieldSettingsUpdate(); });
     
-    const pathMode = this.shadowRoot!.getElementById('path-mode') as HTMLSelectElement;
-    pathMode?.addEventListener('change', () => {
-      this.dispatchFlowFieldSettingsUpdate();
+    const pathModeRadios = this.shadowRoot!.querySelectorAll('input[name="path-mode"]');
+    pathModeRadios.forEach(radio => {
+      radio.addEventListener('change', () => {
+        this.dispatchFlowFieldSettingsUpdate();
+      });
     });
 
     bindRangeInput('color-randomness', 'color-randomness-value', 'color-randomness-change', v => parseInt(v), undefined);
@@ -525,13 +572,13 @@ class DrawingControls extends HTMLElement {
   private dispatchFlowFieldSettingsUpdate() {
     const numPathsInput = this.shadowRoot?.getElementById('num-paths') as HTMLInputElement;
     const gutterInput = this.shadowRoot?.getElementById('gutter') as HTMLInputElement;
-    const pathModeInput = this.shadowRoot?.getElementById('path-mode') as HTMLSelectElement;
+    const pathModeRadio = this.shadowRoot?.querySelector('input[name="path-mode"]:checked') as HTMLInputElement;
 
     this.dispatchEvent(new CustomEvent('generate-flow-field', {
       detail: {
         numPaths: parseInt(numPathsInput?.value || '10'),
         gutter: parseInt(gutterInput?.value || '10'),
-        pathMode: pathModeInput?.value || 'ribbon'
+        pathMode: pathModeRadio?.value || 'ribbon'
       }
     }));
   }
