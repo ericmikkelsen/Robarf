@@ -131,10 +131,35 @@ function generateParallelPaths(
   canvasHeight: number,
   rng: SeededRNG,
   strokeRandomness: number = 50,
-  pressureValues?: number[]
+  pressureValues?: number[],
+  pathMode: string = 'ribbon'
 ): number[] {
   const result: number[] = [];
-  const numPoints = pathPoints.length / 2;
+  let workingPoints = pathPoints;
+  
+  // For Train mode, reduce point density to eliminate squiggle
+  // Detect slow movement and increase decimation to remove more squiggle
+  if (pathMode === 'train' && pathPoints.length >= 4) {
+    // Calculate average point spacing to detect slow drawing
+    let totalDistance = 0;
+    for (let i = 2; i < pathPoints.length; i += 2) {
+      const dx = pathPoints[i] - pathPoints[i - 2];
+      const dy = pathPoints[i + 1] - pathPoints[i - 1];
+      totalDistance += Math.sqrt(dx * dx + dy * dy);
+    }
+    const avgSpacing = totalDistance / (pathPoints.length / 2);
+    
+    // Adaptive decimation: slower movement = more decimation
+    const decimationRate = avgSpacing < 2 ? 4 : avgSpacing < 4 ? 3 : 2;
+    
+    const decimatedPoints: number[] = [];
+    for (let i = 0; i < pathPoints.length; i += decimationRate * 2) {
+      decimatedPoints.push(pathPoints[i], pathPoints[i + 1]);
+    }
+    workingPoints = decimatedPoints;
+  }
+  
+  const numPoints = workingPoints.length / 2;
   if (numPoints < 2) return result;
 
   // Build array of direction + perpendicular for each point
@@ -143,13 +168,26 @@ function generateParallelPaths(
   const dirs: {dx: number; dy: number; px: number; py: number}[] = [];
   for (let i = 0; i < numPoints; i++) {
     // Only look backward to maintain stability as path grows
-    const windowSize = Math.min(8, i); // Can only look back as far as we have points
-    const ixPrev = Math.max(0, i - windowSize) * 2;
-    const ixCurr = i * 2;
-    const xPrev = pathPoints[ixPrev];
-    const yPrev = pathPoints[ixPrev + 1];
-    const xCurr = pathPoints[ixCurr];
-    const yCurr = pathPoints[ixCurr + 1];
+    // EXCEPTION: For the first point, we must look forward to get a valid direction
+    let ixPrev, ixCurr;
+    
+    if (i === 0) {
+      ixPrev = 0;
+      ixCurr = 2; // Look at next point
+    } else {
+      // Train mode: look farther back for straighter lines
+      // Ribbon mode: look back less for more responsive curves
+      const windowSize = pathMode === 'train' 
+        ? Math.min(12, i)  // Longer window = straighter lines
+        : Math.min(8, i);  // Shorter window = more responsive
+      ixPrev = Math.max(0, i - windowSize) * 2;
+      ixCurr = i * 2;
+    }
+
+    const xPrev = workingPoints[ixPrev];
+    const yPrev = workingPoints[ixPrev + 1];
+    const xCurr = workingPoints[ixCurr];
+    const yCurr = workingPoints[ixCurr + 1];
     let dx = xCurr - xPrev;
     let dy = yCurr - yPrev;
     const len = Math.sqrt(dx*dx + dy*dy) || 1;
@@ -161,13 +199,16 @@ function generateParallelPaths(
   }
 
   // Apply causal smoothing filter (only look backward)
+  // Train mode: more aggressive smoothing for straighter lines
+  // Ribbon mode: moderate smoothing for organic curves
   const smoothedDirs: {dx: number; dy: number; px: number; py: number}[] = [];
+  const dirSmoothWindow = pathMode === 'train' ? 8 : 6;
+  
   for (let i = 0; i < numPoints; i++) {
     let sumDx = 0, sumDy = 0;
     let count = 0;
-    const smoothWindow = 6;
     // Only look backward for causal smoothing
-    for (let j = Math.max(0, i - smoothWindow); j <= i; j++) {
+    for (let j = Math.max(0, i - dirSmoothWindow); j <= i; j++) {
       sumDx += dirs[j].dx;
       sumDy += dirs[j].dy;
       count++;
@@ -218,8 +259,8 @@ function generateParallelPaths(
     // Create one complete offset line following the entire path with jitter
     for (let i = 0; i < numPoints; i++) {
       const ix = i * 2;
-      const x = pathPoints[ix];
-      const y = pathPoints[ix + 1];
+      const x = workingPoints[ix];
+      const y = workingPoints[ix + 1];
       const {dx, dy, px, py} = smoothedDirs[i];
       
       // Get pressure for this point (default 0.5 = normal)
@@ -237,11 +278,11 @@ function generateParallelPaths(
         pressureMultiplier = 0.02 + expPressure * 1.98;
       }
       
-      // Calculate curvature for dynamic offset
-      // This prevents "wonky" inside turns by reducing offset radius on the inside
-      // and exaggerating it on the outside for a more organic flow
+      // Calculate curvature for dynamic offset (only for 'ribbon' mode)
+      // Train mode: constant width on all turns
+      // Ribbon mode: paths compress on inside turns, expand on outside for organic flow
       let curvatureMod = 1.0;
-      if (i > 0) {
+      if (pathMode === 'ribbon' && i > 0) {
         const prev = smoothedDirs[i-1];
         // Cross product of prev dir and current dir (z-component)
         const cross = prev.dx * dy - prev.dy * dx;
@@ -250,13 +291,13 @@ function generateParallelPaths(
         const turnFactor = side * cross;
         
         if (turnFactor > 0) {
-          // Inside turn: reduce offset to prevent loops/sharp corners
-          // The sharper the turn (larger cross), the more we pull it in
-          curvatureMod = Math.max(0.2, 1.0 - Math.abs(cross) * 2.0);
+          // Inside turn: compress the offset significantly
+          // The sharper the turn, the more we pull it in
+          curvatureMod = Math.max(0.1, 1.0 - Math.abs(cross) * 3.5);
         } else {
-          // Outside turn: slightly reduce offset to keep it tighter
-          // This brings the outside lines in to maintain a condensed look on turns
-          curvatureMod = Math.max(0.7, 1.0 - Math.abs(cross) * 0.4);
+          // Outside turn: expand the offset for natural flow
+          // This makes the outside paths fan out on turns
+          curvatureMod = Math.min(1.8, 1.0 + Math.abs(cross) * 0.8);
         }
       }
 
@@ -271,19 +312,28 @@ function generateParallelPaths(
     }
     
     // Apply causal smoothing pass (only look backward so new points don't affect old ones)
-    const smoothWindow = 5;
+    // Skip smoothing for Train mode to maintain consistent width
+    const smoothWindow = pathMode === 'train' ? 0 : 5;
     const smoothedPoints: number[] = [];
     const rawNumPoints = rawPoints.length / 2;
     
-    for (let i = 0; i < rawNumPoints; i++) {
-      let sumX = 0, sumY = 0, count = 0;
-      // Only look backward for causal smoothing
-      for (let j = Math.max(0, i - smoothWindow); j <= i; j++) {
-        sumX += rawPoints[j * 2];
-        sumY += rawPoints[j * 2 + 1];
-        count++;
+    if (smoothWindow > 0) {
+      // Apply smoothing for Ribbon mode
+      for (let i = 0; i < rawNumPoints; i++) {
+        let sumX = 0, sumY = 0, count = 0;
+        // Only look backward for causal smoothing
+        for (let j = Math.max(0, i - smoothWindow); j <= i; j++) {
+          sumX += rawPoints[j * 2];
+          sumY += rawPoints[j * 2 + 1];
+          count++;
+        }
+        smoothedPoints.push(sumX / count, sumY / count);
       }
-      smoothedPoints.push(sumX / count, sumY / count);
+    } else {
+      // No smoothing for Train mode - use raw points
+      for (let i = 0; i < rawNumPoints; i++) {
+        smoothedPoints.push(rawPoints[i * 2], rawPoints[i * 2 + 1]);
+      }
     }
     
     // Add smoothed points to result
@@ -308,7 +358,8 @@ function generateFlowPathsJS(
   gutter: number,
   strokeWidth: number,
   strokeRandomness: number = 50,
-  pressureValues?: number[]
+  pressureValues?: number[],
+  pathMode: string = 'ribbon'
 ): number[] {
   // touch flowField to avoid unused parameter errors when WASM path doesn't need it
   if (flowField) {
@@ -323,6 +374,7 @@ function generateFlowPathsJS(
     strokeWidth,
     canvasWidth,
     canvasHeight,
+    pathMode,
     hasPressure: !!pressureValues,
     pressureSample: pressureValues ? pressureValues.slice(0, 5) : null
   });
@@ -344,7 +396,8 @@ function generateFlowPathsJS(
     canvasHeight,
     rng,
     strokeRandomness,
-    pressureValues
+    pressureValues,
+    pathMode
   );
 
   return result;
@@ -406,7 +459,7 @@ self.addEventListener('message', async (event) => {
         break;
         
       case 'generateFlowPaths':
-        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathPoints: originalPath, gutter, strokeWidth, strokeRandomness, pressureValues: pressureData } = data;
+        const { flowField: field, gridWidth: gw, gridHeight: gh, cellSize: cs, numPaths, pathPoints: originalPath, gutter, strokeWidth, strokeRandomness, pressureValues: pressureData, pathMode } = data;
         let paths: number[][];
         
         // Use JS path when pressure data is provided (WASM doesn't support per-point pressure yet)
@@ -500,7 +553,7 @@ self.addEventListener('message', async (event) => {
         } else {
           // Use JavaScript fallback
           const t0 = performance.now();
-          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, strokeRandomness || 50, pressureData);
+          const flatPaths = generateFlowPathsJS(originalPath, field, gw, gh, cs, numPaths, gutter || 2, strokeWidth || 1, strokeRandomness || 50, pressureData, pathMode || 'ribbon');
           const t1 = performance.now();
           
           // Convert flat array (with -1,-1 separators) to array of paths

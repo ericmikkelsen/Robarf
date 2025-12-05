@@ -321,10 +321,10 @@ class RobarfApp {
   }
 
   private async handleGenerateFlowField(event: CustomEvent) {
-    const { numPaths, gutter } = event.detail;
+    const { numPaths, gutter, pathMode } = event.detail;
     
     // Save settings for auto-generation (don't regenerate current stroke)
-    this.flowFieldSettings = { numPaths, gutter, baseGutter: gutter };
+    this.flowFieldSettings = { numPaths, gutter, baseGutter: gutter, pathMode: pathMode || 'ribbon' };
     // Update DrawingManager's base gutter for pressure calculations
     this.drawingManager.setBaseGutter(gutter);
   }
@@ -380,7 +380,8 @@ class RobarfApp {
         this.flowFieldSettings.gutter,
         this.drawingManager.getStrokeWidth(),
         this.drawingManager.getStrokeRandomness(), // Pass randomness to worker
-        this.pressureGutterEnabled ? pressureValues : undefined // Pass pressure if enabled
+        this.pressureGutterEnabled ? pressureValues : undefined, // Pass pressure if enabled
+        this.flowFieldSettings.pathMode || 'ribbon'
       );
 
       const paths = flowPaths;

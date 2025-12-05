@@ -815,11 +815,16 @@ export class DrawingManager {
       pathPositions.forEach((item, sortedIndex) => {
         pathOrder![item.index] = sortedIndex;
       });
+      
+      // Always generate gradient colors upfront (needed for initial coloring)
+      gradientColors = this.interpolateColors([this.flowStrokeColor, this.gradientEndColor], paths.length + 1);
     }
     
     if (this.gradientMode && shouldUpdateColors) {
-      // Interpolate between flowStrokeColor and gradientEndColor
-      gradientColors = this.interpolateColors([this.flowStrokeColor, this.gradientEndColor], paths.length + 1);
+      // Update gradient colors on color update frames
+      if (!gradientColors) {
+        gradientColors = this.interpolateColors([this.flowStrokeColor, this.gradientEndColor], paths.length + 1);
+      }
       
       const human = group.querySelector('.human-stroke') as SVGPathElement | null;
       if (human) {
@@ -851,13 +856,22 @@ export class DrawingManager {
       path.setAttribute('stroke-width', String(randWidth));
       
       // Set initial color immediately for new paths
+      // Use frame-based randomness for consistent, controllable variation
       let initialColor: string;
-      if (this.gradientMode) {
-        // In gradient mode, use base color with some randomness (will be updated with proper gradient on next frame)
-        const seedImpact = 4 + (this.colorRandomness / 100) * 17;
-        initialColor = this.randomizeColor(this.flowStrokeColor, seedImpact);
+      if (this.gradientMode && gradientColors && pathOrder) {
+        // In gradient mode, use the gradient color with randomness added
+        const spatialIndex = pathOrder[i];
+        const gradientPosition = spatialIndex / Math.max(1, paths.length - 1);
+        const gradientIndex = Math.round(gradientPosition * (gradientColors.length - 1));
+        const baseColor = gradientColors[gradientIndex];
+        const colorRandomnessImpact = (this.colorRandomness / 100) * 120;
+        initialColor = this.randomizeColor(baseColor, colorRandomnessImpact);
+      } else if (this.gradientMode) {
+        // Fallback: gradient mode but colors not ready yet
+        const colorRandomnessImpact = (this.colorRandomness / 100) * 120;
+        initialColor = this.randomizeColor(this.flowStrokeColor, colorRandomnessImpact);
       } else {
-        // Non-gradient mode
+        // Non-gradient mode - use full randomness from start
         const colorRandomnessImpact = this.colorRandomness * 1.25;
         initialColor = this.randomizeColor(this.flowStrokeColor, colorRandomnessImpact);
       }

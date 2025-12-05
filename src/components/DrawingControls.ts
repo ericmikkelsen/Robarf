@@ -342,6 +342,13 @@ class DrawingControls extends HTMLElement {
           <input type="range" id="gutter" class="range-input" min="0" max="30" step="1" value="0">
           <div class="range-value" id="gutter-value">0px</div>
         </div>
+        <div class="form-field">
+          <label for="path-mode">Path Mode</label>
+          <select id="path-mode" style="width: 100%; padding: 4px; background: #333; color: white; border: 1px solid #555; border-radius: 4px;">
+            <option value="ribbon">Ribbon</option>
+            <option value="train">Train</option>
+          </select>
+        </div>
         <div id="pressure-control-container" class="form-field" style="display: none;">
           <label for="pressure-gutter">
             <input type="checkbox" id="pressure-gutter" />
@@ -384,6 +391,12 @@ class DrawingControls extends HTMLElement {
     bindRangeInput('stroke-width', 'stroke-width-value', 'stroke-width-change', v => parseInt(v));
     bindRangeInput('num-paths', 'num-paths-value', 'generate-flow-field', v => parseInt(v) + ' paths', () => { this.dispatchFlowFieldSettingsUpdate(); });
     bindRangeInput('gutter', 'gutter-value', 'generate-flow-field', v => v + 'px', () => { this.dispatchFlowFieldSettingsUpdate(); });
+    
+    const pathMode = this.shadowRoot!.getElementById('path-mode') as HTMLSelectElement;
+    pathMode?.addEventListener('change', () => {
+      this.dispatchFlowFieldSettingsUpdate();
+    });
+
     bindRangeInput('color-randomness', 'color-randomness-value', 'color-randomness-change', v => parseInt(v), undefined);
     // Display percent sign only in label
     const colorRandomness = this.shadowRoot.getElementById('color-randomness') as HTMLInputElement;
@@ -530,11 +543,13 @@ class DrawingControls extends HTMLElement {
   private dispatchFlowFieldSettingsUpdate() {
     const numPathsInput = this.shadowRoot?.getElementById('num-paths') as HTMLInputElement;
     const gutterInput = this.shadowRoot?.getElementById('gutter') as HTMLInputElement;
+    const pathModeInput = this.shadowRoot?.getElementById('path-mode') as HTMLSelectElement;
 
     this.dispatchEvent(new CustomEvent('generate-flow-field', {
       detail: {
         numPaths: parseInt(numPathsInput?.value || '10'),
-        gutter: parseInt(gutterInput?.value || '10')
+        gutter: parseInt(gutterInput?.value || '10'),
+        pathMode: pathModeInput?.value || 'ribbon'
       }
     }));
   }
