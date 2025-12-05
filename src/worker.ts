@@ -492,7 +492,10 @@ self.addEventListener('message', async (event) => {
           let flatPaths: Float32Array;
           if (inputPtr) {
             const pathModeNum = pathMode === 'train' ? 1 : 0;
-            const seed = Date.now();
+            // Use deterministic seed based on first point to keep jitter consistent across frames
+            const seed = f32Points.length >= 2 
+              ? Math.floor(f32Points[0] * 1000 + f32Points[1] * 7919)
+              : 12345;
             
             const outPtr = wasmModule.exports.generateParallelPathsV2(
               inputPtr,

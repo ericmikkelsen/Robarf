@@ -39,6 +39,9 @@ class RobarfApp {
   private workerManager: WorkerManager;
   private controls: HTMLElement;
   private lastStrokeData: { points: { x: number; y: number }[] } | null = null;
+  private cachedPaths: number[][] | null = null; // Cache generated paths to avoid recalculation
+  private lastPathPointCount = 0; // Track number of points in last generation
+  private incrementalPaths: number[][] | null = null; // Store full accumulated paths for incremental updates
   private autoGenerate = true;
   private liveGeneration = true;
   private isGenerating = false;
@@ -226,6 +229,11 @@ class RobarfApp {
     const { points } = event.detail;
     this.lastStrokeData = { points };
     
+    // Clear cached paths when stroke is completed
+    this.cachedPaths = null;
+    this.incrementalPaths = null;
+    this.lastPathPointCount = 0;
+    
     // Cancel any pending live generation
     if (this.pendingGenerationFrame !== null) {
       cancelAnimationFrame(this.pendingGenerationFrame);
@@ -361,38 +369,53 @@ class RobarfApp {
         const gridWidth = Math.ceil(rect.width / cellSize);
         const gridHeight = Math.ceil(rect.height / cellSize);
       
-      const flowField = await this.workerManager.generateFlowField(
-        pathPoints, 
-        gridWidth, 
-        gridHeight, 
-        cellSize
-      );
+      // Regenerate paths every 5 frames for smooth updates without excessive recomputation
+      let paths: number[][];
+      const currentPointCount = pathPoints.length / 2;
+      const pointDelta = currentPointCount - this.lastPathPointCount;
+      
+      // Only regenerate every 5 frames or on first generation
+      const shouldRegenerate = !this.incrementalPaths || this.liveGenerationFrameCount % 5 === 0;
+      
+      if (shouldRegenerate) {
+        const flowField = await this.workerManager.generateFlowField(
+          pathPoints, 
+          gridWidth, 
+          gridHeight, 
+          cellSize
+        );
 
-      // Generate flow paths
-      this.updateStatus('Generating paths that run parallel to your path...');
-      const flowPaths = await this.workerManager.generateFlowPaths(
-        flowField,
-        gridWidth,
-        gridHeight,
-        cellSize,
-        this.flowFieldSettings.numPaths,
-        pathPoints,
-        this.flowFieldSettings.gutter,
-        this.drawingManager.getStrokeWidth(),
-        this.drawingManager.getStrokeRandomness(), // Pass randomness to worker
-        this.pressureGutterEnabled ? pressureValues : undefined, // Pass pressure if enabled
-        this.flowFieldSettings.pathMode || 'ribbon'
-      );
-
-      const paths = flowPaths;
+        // Generate flow paths
+        this.updateStatus('Generating paths that run parallel to your path...');
+        const flowPaths = await this.workerManager.generateFlowPaths(
+          flowField,
+          gridWidth,
+          gridHeight,
+          cellSize,
+          this.flowFieldSettings.numPaths,
+          pathPoints,
+          this.flowFieldSettings.gutter,
+          this.drawingManager.getStrokeWidth(),
+          this.drawingManager.getStrokeRandomness(), // Pass randomness to worker
+          this.pressureGutterEnabled ? pressureValues : undefined, // Pass pressure if enabled
+          this.flowFieldSettings.pathMode || 'ribbon'
+        );
+        
+        this.incrementalPaths = flowPaths;
+        paths = flowPaths;
+      } else {
+        // Use existing paths - no regeneration
+        paths = this.incrementalPaths;
+      }
 
       // Add paths to the most recent stroke group
       const strokeGroups = this.drawingManager.getStrokeGroups();
       if (strokeGroups.length > 0) {
         const lastGroup = strokeGroups[strokeGroups.length - 1];
-        // Update colors only every 18 frames to reduce rapid color changes during live drawing
+        // Update colors every 18 frames, widths every 500 frames for very slow variation
         const shouldUpdateColors = this.liveGenerationFrameCount % 18 === 0;
-        this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors);
+        const shouldUpdateWidths = this.liveGenerationFrameCount % 500 === 0;
+        this.drawingManager.addGeneratedPaths(lastGroup, paths, shouldUpdateColors, shouldUpdateWidths, false, 0);
         this.updateStatus(`Generated ${paths.length} flow paths!`);
       } else {
         this.updateStatus('No stroke group available for generated paths.');

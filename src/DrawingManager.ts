@@ -785,7 +785,7 @@ export class DrawingManager {
 
   // Removed: setupExportLink. DrawingControls should manage export links internally.
 
-  public addGeneratedPaths(group: SVGGElement, paths: number[][], shouldUpdateColors: boolean = true) {
+  public addGeneratedPaths(group: SVGGElement, paths: number[][], shouldUpdateColors: boolean = true, shouldUpdateWidths: boolean = true, isIncremental: boolean = false, previousPointCount: number = 0) {
     // Restore: ensure generated paths are appended to the group and not removed prematurely
     if (!paths || paths.length === 0) {
       return;
@@ -799,37 +799,52 @@ export class DrawingManager {
     
     // Always calculate spatial order when in gradient mode (for consistent ordering)
     if (this.gradientMode && paths.length > 0) {
-      // Sort paths by their average X position (left to right) for gradient mapping
-      const pathPositions = paths.map((pathPoints, index) => {
+      const human = group.querySelector('.human-stroke') as SVGPathElement | null;
+      
+      // Collect all paths (human + generated) with their X positions for gradient
+      const allPathPositions: Array<{index: number, avgX: number, isHuman: boolean}> = [];
+      
+      // Add human stroke to gradient calculation
+      if (human) {
+        const humanD = human.getAttribute('d') || '';
+        // Extract first move command to get starting position
+        const moveMatch = humanD.match(/M\s+([\d.]+)\s+([\d.]+)/);
+        const humanX = moveMatch ? parseFloat(moveMatch[1]) : 0;
+        allPathPositions.push({ index: -1, avgX: humanX, isHuman: true });
+      }
+      
+      // Add generated paths
+      paths.forEach((pathPoints, index) => {
         let sumX = 0;
         for (let i = 0; i < pathPoints.length; i += 2) {
           sumX += pathPoints[i];
         }
         const avgX = sumX / (pathPoints.length / 2);
-        return { index, avgX };
+        allPathPositions.push({ index, avgX, isHuman: false });
       });
-      pathPositions.sort((a, b) => a.avgX - b.avgX);
       
-      // Create a mapping: original path index -> gradient index (0 = leftmost, paths.length-1 = rightmost)
+      // Sort by X position (left to right)
+      allPathPositions.sort((a, b) => a.avgX - b.avgX);
+      
+      // Create mapping for all paths
       pathOrder = new Array(paths.length);
-      pathPositions.forEach((item, sortedIndex) => {
-        pathOrder![item.index] = sortedIndex;
+      allPathPositions.forEach((item, sortedIndex) => {
+        if (!item.isHuman) {
+          pathOrder![item.index] = sortedIndex;
+        }
       });
       
-      // Always generate gradient colors upfront (needed for initial coloring)
-      gradientColors = this.interpolateColors([this.flowStrokeColor, this.gradientEndColor], paths.length + 1);
-    }
-    
-    if (this.gradientMode && shouldUpdateColors) {
-      // Update gradient colors on color update frames
-      if (!gradientColors) {
-        gradientColors = this.interpolateColors([this.flowStrokeColor, this.gradientEndColor], paths.length + 1);
-      }
+      // Generate gradient colors for all paths (human + generated)
+      gradientColors = this.interpolateColors([this.flowStrokeColor, this.gradientEndColor], allPathPositions.length);
       
-      const human = group.querySelector('.human-stroke') as SVGPathElement | null;
-      if (human) {
-        // Human stroke gets the first color in the gradient
-        human.setAttribute('stroke', gradientColors[0]);
+      // Apply color to human stroke if in gradient mode
+      if (human && gradientColors) {
+        const humanIndex = allPathPositions.findIndex(p => p.isHuman);
+        const gradientPosition = humanIndex / Math.max(1, allPathPositions.length - 1);
+        const gradientIdx = Math.round(gradientPosition * (gradientColors.length - 1));
+        const baseColor = gradientColors[gradientIdx];
+        const colorRandomnessImpact = (this.colorRandomness / 100) * 120;
+        human.setAttribute('stroke', this.randomizeColor(baseColor, colorRandomnessImpact));
       }
     }
     // Hide excess generated paths instead of removing them (prevents pop-in/out)
@@ -861,7 +876,9 @@ export class DrawingManager {
       if (this.gradientMode && gradientColors && pathOrder) {
         // In gradient mode, use the gradient color with randomness added
         const spatialIndex = pathOrder[i];
-        const gradientPosition = spatialIndex / Math.max(1, paths.length - 1);
+        const totalPaths = gradientColors.length;
+        // spatialIndex is already in range [0, totalPaths-1] from sorting
+        const gradientPosition = spatialIndex / Math.max(1, totalPaths - 1);
         const gradientIndex = Math.round(gradientPosition * (gradientColors.length - 1));
         const baseColor = gradientColors[gradientIndex];
         const colorRandomnessImpact = (this.colorRandomness / 100) * 120;
@@ -892,33 +909,45 @@ export class DrawingManager {
       pathElement.style.display = '';
       
       // Treat as polyline: M x1 y1 L x2 y2 L x3 y3 ...
-      let pathData = '';
-      for (let i = 0; i < pathPoints.length; i += 2) {
-        const x = pathPoints[i];
-        const y = pathPoints[i + 1];
-        if (i === 0) {
-          pathData += `M ${x} ${y}`;
-        } else {
-          pathData += ` L ${x} ${y}`;
+      // If incremental update, only append new points to existing path
+      if (isIncremental && previousPointCount > 0) {
+        const existingD = pathElement.getAttribute('d') || '';
+        let newSegments = '';
+        // Append only new points (start from previousPointCount * 2)
+        for (let i = previousPointCount * 2; i < pathPoints.length; i += 2) {
+          const x = pathPoints[i];
+          const y = pathPoints[i + 1];
+          newSegments += ` L ${x} ${y}`;
         }
+        pathElement.setAttribute('d', existingD + newSegments);
+      } else {
+        // Full path generation (initial or after regeneration)
+        let pathData = '';
+        for (let i = 0; i < pathPoints.length; i += 2) {
+          const x = pathPoints[i];
+          const y = pathPoints[i + 1];
+          if (i === 0) {
+            pathData += `M ${x} ${y}`;
+          } else {
+            pathData += ` L ${x} ${y}`;
+          }
+        }
+        pathElement.setAttribute('d', pathData);
       }
-      pathElement.setAttribute('d', pathData);
       
-      // Set width with randomness - combine index and timestamp for variation
-      const baseWidth = this.strokeWidth;
-      const sr = Math.max(0, Math.min(100, this.strokeRandomness));
-      const span = 0.05 + (sr / 100) * 1.45;
-      // Vary the speed of change per path so they don't all pulse in unison
-      // Speed varies based on index to create polyrhythmic movement
-      const speed = 0.002 + (index % 7) * 0.0008;
-      
-      // Use a large multiplier for index to de-correlate neighbors (pseudo-random phase)
-      // This prevents wave-like patterns and ensures each path pulses independently
-      const phase = index * 5392.12 + Date.now() * speed;
-      const seed = (Math.sin(phase) + 1) / 2;
-      const factor = 1 + (seed - 0.5) * 2 * span;
-      const randWidth = Math.max(1, Math.round(baseWidth * factor));
-      pathElement.setAttribute('stroke-width', String(randWidth));
+      // Update width with randomness every 500 frames (independent from color updates)
+      // Use a stable calculation per frame so all paths get same timestamp
+      if (shouldUpdateWidths) {
+        const baseWidth = this.strokeWidth;
+        const sr = Math.max(0, Math.min(100, this.strokeRandomness));
+        const span = 0.05 + (sr / 100) * 1.45;
+        
+        // Use index-based deterministic variation (no time component)
+        const seed = (Math.sin(index * 12.9898) + 1) / 2;
+        const factor = 1 + (seed - 0.5) * 2 * span;
+        const randWidth = Math.max(1, Math.round(baseWidth * factor));
+        pathElement.setAttribute('stroke-width', String(randWidth));
+      }
       
       // For each path, update color only on color update frames
       let color: string;
@@ -926,7 +955,9 @@ export class DrawingManager {
         if (gradientColors && pathOrder) {
           // Use the spatially sorted position (left to right) for gradient
           const spatialIndex = pathOrder[index];
-          const gradientPosition = spatialIndex / Math.max(1, paths.length - 1);
+          const totalPaths = gradientColors.length;
+          // spatialIndex is already in range [0, totalPaths-1] from sorting
+          const gradientPosition = spatialIndex / Math.max(1, totalPaths - 1);
           const gradientIndex = Math.round(gradientPosition * (gradientColors.length - 1));
           
           const baseColor = gradientColors[gradientIndex];
@@ -949,7 +980,9 @@ export class DrawingManager {
           if (this.gradientMode && gradientColors && pathOrder) {
             // Use the spatially sorted position (left to right) for gradient
             const spatialIndex = pathOrder[index];
-            const gradientPosition = spatialIndex / Math.max(1, paths.length - 1);
+            const totalPaths = gradientColors.length;
+            // spatialIndex is already in range [0, totalPaths-1] from sorting
+            const gradientPosition = spatialIndex / Math.max(1, totalPaths - 1);
             const gradientIndex = Math.round(gradientPosition * (gradientColors.length - 1));
             
             const baseColor = gradientColors[gradientIndex];
