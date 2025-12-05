@@ -230,7 +230,9 @@ menu svg {
   font-family: 'Courier New', Courier, monospace;
   margin: 0 auto;
 }
+.button__icon {
 
+}
 .visually-hidden {
   position: absolute;
   width: 1px;

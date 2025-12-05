@@ -9,7 +9,6 @@ class DrawingControls extends HTMLElement {
     this.render();
     this.setupEventListeners();
     this.initializeColors();
-    this.setupPressureControl();
     // Gradient enabled by default
     const gradientColors = this.shadowRoot?.getElementById('gradient-colors') as HTMLInputElement | null;
     const gradientEndColor = this.shadowRoot?.getElementById('gradient-end-color') as HTMLInputElement | null;
@@ -70,30 +69,6 @@ class DrawingControls extends HTMLElement {
     }
   }
 
-  private setupPressureControl() {
-    // Feature detection: check if Force Touch is supported
-    const hasForceTouch = 'WEBKIT_FORCE_AT_MOUSE_DOWN' in MouseEvent;
-    
-    if (!hasForceTouch) {
-      return;
-    }
-    
-    // Show the pressure control container
-    const container = this.shadowRoot?.getElementById('pressure-control-container');
-    if (container) {
-      container.style.display = 'block';
-    }
-    
-    // Set up event listener for the checkbox
-    const checkbox = this.shadowRoot?.getElementById('pressure-gutter') as HTMLInputElement;
-    if (checkbox) {
-      checkbox.addEventListener('change', () => {
-        this.dispatchEvent(new CustomEvent('pressure-gutter-toggle', {
-          detail: { enabled: checkbox.checked }
-        }));
-      });
-    }
-  }
 
   render() {
     if (!this.shadowRoot) return;
@@ -155,8 +130,12 @@ class DrawingControls extends HTMLElement {
         
         input[type="checkbox"] {
           width: auto;
+          padding: 0;
           margin-right: 0.5rem;
           accent-color: #fff;
+          border: none;
+          background: none;
+          cursor: pointer;
         }
         
         input[type="color"] {
@@ -349,12 +328,7 @@ class DrawingControls extends HTMLElement {
             <option value="train">Train</option>
           </select>
         </div>
-        <div id="pressure-control-container" class="form-field" style="display: none;">
-          <label for="pressure-gutter">
-            <input type="checkbox" id="pressure-gutter" />
-            Pressure controls gutter
-          </label>
-        </div>
+
       </div>
       
       <div class="control-group">
@@ -407,11 +381,19 @@ class DrawingControls extends HTMLElement {
     bindRangeInput('stroke-randomness', 'stroke-randomness-value', 'stroke-randomness-change', v => v + '%');
 
     const gradientColors = this.shadowRoot.getElementById('gradient-colors') as HTMLInputElement;
-    gradientColors?.addEventListener('change', () => {
-      this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
-        detail: { enabled: !!gradientColors.checked }
-      }));
-    });
+    if (gradientColors) {
+      gradientColors.addEventListener('change', () => {
+        this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
+          detail: { enabled: !!gradientColors.checked }
+        }));
+      });
+      // Add input listener as well for better browser compatibility
+      gradientColors.addEventListener('input', () => {
+        this.dispatchEvent(new CustomEvent('gradient-colors-toggle', {
+          detail: { enabled: !!gradientColors.checked }
+        }));
+      });
+    }
 
     const gradientEndColor = this.shadowRoot.getElementById('gradient-end-color') as HTMLInputElement;
     gradientEndColor?.addEventListener('change', () => {
