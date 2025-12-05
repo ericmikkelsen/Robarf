@@ -103,6 +103,8 @@ class DrawingControls extends HTMLElement {
         :host {
           display: block;
           font-family: inherit;
+          background: #000;
+          color: #fff;
         }
         
         .control-group {
@@ -111,7 +113,7 @@ class DrawingControls extends HTMLElement {
         
         .control-group h3 {
           margin-bottom: 0.5rem;
-          color: #333;
+          color: #fff;
           font-size: 0.9rem;
           font-weight: 600;
           text-transform: uppercase;
@@ -126,28 +128,33 @@ class DrawingControls extends HTMLElement {
           display: block;
           margin-bottom: 0.25rem;
           font-size: 0.85rem;
-          color: #555;
+          color: #ccc;
           font-weight: 500;
         }
         
         input, select, button {
           width: 100%;
           padding: 1rem .25rem;
-          border: 1px solid #ddd;
+          border: 1px solid #333;
           border-radius: 4px;
           font-size: 0.85rem;
           font-family: inherit;
+          background: #1a1a1a;
+          color: #fff;
           transition: border-color 0.2s, box-shadow 0.2s;
         }
         
         input[type="checkbox"] {
           width: auto;
           margin-right: 0.5rem;
+          accent-color: #fff;
         }
         
         input[type="color"] {
           height: 48px;
           cursor: pointer;
+          border: 2px solid #333;
+          background: #000;
         }
         
         label:has(input[type="checkbox"]) {
@@ -158,25 +165,26 @@ class DrawingControls extends HTMLElement {
         
         input:focus, select:focus {
           outline: none;
-          border-color: #007acc;
-          box-shadow: 0 0 0 2px rgba(0, 122, 204, 0.1);
+          border-color: #666;
+          box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
         }
         
         button {
-          background: #007acc;
-          color: white;
-          border: none;
+          background: #222;
+          color: #fff;
+          border: 1px solid #444;
           cursor: pointer;
           font-weight: 500;
           transition: background-color 0.2s;
         }
         
         button:hover {
-          background: #005a9e;
+          background: #333;
         }
         
         button:disabled {
-          background: #ccc;
+          background: #111;
+          color: #666;
           cursor: not-allowed;
         }
         
@@ -184,9 +192,9 @@ class DrawingControls extends HTMLElement {
           display: inline-block;
           text-align: center;
           text-decoration: none;
-          background: #007acc;
-          color: white;
-          border: none;
+          background: #222;
+          color: #fff;
+          border: 1px solid #444;
           cursor: pointer;
           font-weight: 500;
           transition: background-color 0.2s;
@@ -198,7 +206,7 @@ class DrawingControls extends HTMLElement {
         }
         
         .button:hover, a.button:hover {
-          background: #005a9e;
+          background: #333;
         }
         
         .button-group {
@@ -213,33 +221,49 @@ class DrawingControls extends HTMLElement {
           height: 32px;
           cursor: pointer;
           box-sizing: border-box;
+          background: #1a1a1a;
         }
         
         .range-input::-webkit-slider-thumb {
           width: 44px;
           height: 44px;
           cursor: pointer;
+          background: #fff;
+          border: none;
         }
         
         .range-input::-moz-range-thumb {
           width: 44px;
           height: 44px;
           cursor: pointer;
+          background: #fff;
+          border: none;
+        }
+        
+        .range-input::-webkit-slider-runnable-track {
+          background: #333;
+          height: 4px;
+        }
+        
+        .range-input::-moz-range-track {
+          background: #333;
+          height: 4px;
         }
         
         .range-value {
           font-size: 0.75rem;
-          color: #666;
+          color: #999;
           text-align: right;
         }
         
         .status {
           font-size: 0.75rem;
-          color: #666;
+          color: #999;
           margin-top: 0.5rem;
           padding: 0.5rem;
-          background: #f8f8f8;
+          background: #1a1a1a;
           border-radius: 4px;
+          border: 1px solid #333;
         }
       </style>
       

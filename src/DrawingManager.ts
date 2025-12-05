@@ -839,6 +839,28 @@ export class DrawingManager {
       path.setAttribute('stroke-linecap', 'round');
       path.setAttribute('stroke-linejoin', 'round');
       path.setAttribute('fill', 'none');
+      
+      // Set random width immediately for new paths
+      const baseWidth = this.strokeWidth;
+      const sr = Math.max(0, Math.min(100, this.strokeRandomness));
+      const span = 0.05 + (sr / 100) * 1.45; // 0.05..1.5 span around base
+      const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
+      const randWidth = Math.max(1, Math.round(baseWidth * factor));
+      path.setAttribute('stroke-width', String(randWidth));
+      
+      // Set initial color immediately for new paths
+      let initialColor: string;
+      if (this.gradientMode) {
+        // In gradient mode, use base color with some randomness (will be updated with proper gradient on next frame)
+        const seedImpact = 4 + (this.colorRandomness / 100) * 17;
+        initialColor = this.randomizeColor(this.flowStrokeColor, seedImpact);
+      } else {
+        // Non-gradient mode
+        const colorRandomnessImpact = this.colorRandomness * 1.25;
+        initialColor = this.randomizeColor(this.flowStrokeColor, colorRandomnessImpact);
+      }
+      path.setAttribute('stroke', initialColor);
+      
       group.appendChild(path);
     }
     // Get all generated paths after ensuring they exist
@@ -884,16 +906,20 @@ export class DrawingManager {
           const colorRandomnessImpact = this.colorRandomness * 1.25;
           color = this.randomizeColor(this.flowStrokeColor, colorRandomnessImpact);
         }
-        // Stroke width randomness for each path, balanced distribution
-        const baseWidth = this.strokeWidth;
-        const sr = Math.max(0, Math.min(100, this.strokeRandomness));
-        const span = 0.05 + (sr / 100) * 1.45; // 0.05..1.5 span around base
-        const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
-        randWidth = Math.max(1, Math.round(baseWidth * factor));
         
-        // Apply color and width
+        // Apply color
         pathElement.setAttribute('stroke', color);
-        pathElement.setAttribute('stroke-width', String(randWidth));
+        
+        // Stroke width randomness - only set if not already set (preserve initial randomization)
+        const existingWidthAttr = pathElement.getAttribute('stroke-width');
+        if (!existingWidthAttr) {
+          const baseWidth = this.strokeWidth;
+          const sr = Math.max(0, Math.min(100, this.strokeRandomness));
+          const span = 0.05 + (sr / 100) * 1.45; // 0.05..1.5 span around base
+          const factor = 1 + (Math.random() - 0.5) * 2 * span; // (1-span)..(1+span)
+          randWidth = Math.max(1, Math.round(baseWidth * factor));
+          pathElement.setAttribute('stroke-width', String(randWidth));
+        }
       } else {
         // On non-update frames, only set attributes if they're missing (first render)
         const existingColor = pathElement.getAttribute('stroke');
